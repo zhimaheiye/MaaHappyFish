@@ -3,11 +3,11 @@
 ## 项目定位与技术栈
 - **项目定位**: 纯视觉自动化辅助工具，不干涉游戏封包，不含任何破解性质。
 - **技术栈**: MaaFramework (C++ 核心) + Python Agent (复杂逻辑控制) + MFAAvalonia (桌面 UI)
-- **目标设备**: MuMu 模拟器 v5+，通过 ADB (127.0.0.1:16416) 控制。
+- **主要运行环境**：用户的 Windows 台式机通过 MuMu 模拟器长期运行任务。维护时结合台式机每日运行数据优化识别、点击与等待时机。ADB 地址取决于所选实例。
 
 ## 数据流架构
 1. **用户交互 (MFAAvalonia)**: 读取 `interface.json` 渲染 UI 选项，下发任务配置。
-2. **流水线分发 (MaaFramework)**: 加载 `collect_fish.json`，执行模板匹配/OCR 等基础识别和点击动作。
+2. **流水线分发 (MaaFramework)**: 加载 `assets/resource/pipeline/` 下的任务与共享节点，执行模板匹配、OCR 和点击等动作。
 3. **状态管控 (Python Agent)**: 
    - 跨节点计时与状态保持 (如 `CheckStarfishTimerReco`, `CheckDutyCycleReco`)。
    - 复杂计算 (如 `CalcFishingFoodAction`)。

@@ -78,7 +78,6 @@ class ManateePipelineTest(unittest.TestCase):
         expected = {
             "ManateeOpenFriendPage": ("好友页面_入口.png", [1128, 205, 131, 124]),
             "ManateeOpenFeed": ("好友_喂食.png", [1126, 258, 143, 145]),
-            "ManateeSelectFood": ("海牛先生_选择喂食.png", [795, 265, 159, 135]),
         }
         for node_name, (template, roi) in expected.items():
             node = self.manatee[node_name]
@@ -86,6 +85,15 @@ class ManateePipelineTest(unittest.TestCase):
             self.assertEqual(node["roi"], roi)
             self.assertEqual(node["action"], "Click")
             self.assertTrue(os.path.isfile(os.path.join(IMAGE_DIR, template)))
+
+        select_food = self.manatee["ManateeSelectFood"]
+        self.assertEqual(select_food["recognition"], "And")
+        self.assertEqual(select_food["all_of"][:2], ["ManateeTankIdentity", "ManateeFoodPanel"])
+        food_icon = select_food["all_of"][select_food["box_index"]]
+        self.assertEqual(food_icon["template"], "海牛先生_选择喂食.png")
+        self.assertEqual(food_icon["roi"], [795, 265, 275, 135])
+        self.assertTrue(os.path.isfile(os.path.join(IMAGE_DIR, food_icon["template"])))
+        self.assertEqual(select_food["custom_action"], "ClickRecognizedCenterAction")
 
         select_manatee = self.manatee["ManateeStartFromFriendList"]
         self.assertEqual(select_manatee["expected"], "海牛先生")

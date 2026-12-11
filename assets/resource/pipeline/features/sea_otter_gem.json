@@ -24,7 +24,8 @@
             "SeaOtterGuestGiftPopup",
             "SeaOtterAddFriendPage",
             "SeaOtterStartAtFriendTank",
-            "SeaOtterStartFromFriendList"
+            "SeaOtterStartFromFriendList",
+            "SeaOtterStartFromMyFriendsList"
         ]
     },
     "SeaOtterStartFromFriendList": {
@@ -55,6 +56,32 @@
             "[JumpBack]GlobalLevelUpPopup",
             "SeaOtterFriendRouter"
         ]
+    },
+    "SeaOtterStartFromMyFriendsList": {
+        "recognition": "And",
+        "all_of": ["SeaOtterMyFriendsHeading", "SeaOtterOwnedGemBanner", "SeaOtterFirstFriendLevel"],
+        "action": "Click",
+        "target": [194, 262, 40, 40],
+        "post_delay": 2000,
+        "focus": {
+            "Node.Action.Succeeded": "[海獭摸宝] 已在寻宝好友列表点击第一位好友头像。"
+        },
+        "next": ["SeaOtterFriendRouter"]
+    },
+    "SeaOtterMyFriendsHeading": {
+        "recognition": "OCR",
+        "expected": "^我的好友$",
+        "roi": [65, 100, 180, 55]
+    },
+    "SeaOtterOwnedGemBanner": {
+        "recognition": "OCR",
+        "expected": "当前拥有",
+        "roi": [280, 4, 157, 58]
+    },
+    "SeaOtterFirstFriendLevel": {
+        "recognition": "OCR",
+        "expected": "^[0-9]{1,3}$",
+        "roi": [184, 177, 64, 46]
     },
     "SeaOtterStartAtFriendTank": {
         "recognition": "OCR",
@@ -88,6 +115,7 @@
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
             "SeaOtterGuestGiftPopup",
+            "SeaOtterMissingGemWithStamina",
             "SeaOtterLimitReached",
             "SeaOtterHasStaminaPanel",
             "SeaOtterFriendLiked",
@@ -96,6 +124,32 @@
             "SeaOtterRecommendedBridge",
             "SeaOtterWaitScreen"
         ]
+    },
+    "SeaOtterNoTargetGemBanner": {
+        "recognition": "OCR",
+        "expected": "这个[鱼魚]缸没有可",
+        "roi": [350, 172, 630, 84],
+        "action": "DoNothing"
+    },
+    "SeaOtterMissingGemWithStamina": {
+        "recognition": "And",
+        "all_of": ["SeaOtterNoTargetGemBanner", "SeaOtterRecoveryStamina"],
+        "action": "Custom",
+        "custom_action": "SeaOtterRecoverMissingGemAction",
+        "next": ["SeaOtterFriendRouter"],
+        "on_error": ["SeaOtterNavigationFailed"]
+    },
+    "SeaOtterRecoveryStamina": {
+        "recognition": "OCR",
+        "expected": "[0-9]+\\s*剩[余餘]",
+        "roi": [100, 215, 290, 150],
+        "action": "DoNothing"
+    },
+    "SeaOtterRecoveryBlockedPopup": {
+        "recognition": "OCR",
+        "expected": "未使用的体力|确定花费|开心宝购买|存档冲突|推荐好友",
+        "roi": [210, 72, 870, 530],
+        "action": "DoNothing"
     },
     "SeaOtterHasStaminaPanel": {
         "recognition": "OCR",
@@ -174,6 +228,7 @@
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
             "SeaOtterGuestGiftPopup",
+            "SeaOtterMissingGemWithStamina",
             "SeaOtterGrayRightArrow",
             "SeaOtterExhausted",
             "SeaOtterHarvestable",

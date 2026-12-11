@@ -3,7 +3,7 @@
     "name": "MaaHappyFish",
     "label": "开心水族箱小助手",
     "description": "基于 MaaFramework 的开心水族箱自动化日常小助手",
-    "version": "0.8.1",
+    "version": "0.8.2",
     "github": "https://github.com/zhimaheiye/MaaHappyFish",
     "agent": {
         "child_exec": "python",
@@ -89,6 +89,12 @@
             ]
         },
         {
+            "name": "好友孵化巡访",
+            "entry": "FriendHatchTask",
+            "default_check": false,
+            "description": "从好友列表按活跃度从高到低逐缸查看珊瑚和鱼宝乐园，尝试帮助孵化并巡访到最后一位真实好友。也支持从当前好友缸继续向后巡访。日志区分已查看、尝试帮孵和未识别到入口，活动任务计数以游戏页面为准。"
+        },
+        {
             "name": "海牛先生",
             "entry": "ManateeTask",
             "default_check": false,
@@ -165,7 +171,7 @@
             "name": "钓鱼达人",
             "entry": "FishingTask",
             "default_check": false,
-            "description": "自动前往指定钓场；若已选鱼饵则沿用当前鱼饵持续垂钓，直到鱼饵耗尽或无法继续。普通饵食使用快速识别，美味饵食可切换为旧版稳健识别。",
+            "description": "自动前往指定钓场，沿用已选鱼饵，直到鱼饵耗尽或无法继续。使用美味饵食时，请选择美味饵食稳健模式。",
             "option": [
                 "钓鱼地点",
                 "钓鱼饵食适配模式"
@@ -301,6 +307,10 @@
                 },
                 {
                     "name": "好友摸宝",
+                    "enabled": false
+                },
+                {
+                    "name": "好友孵化巡访",
                     "enabled": false
                 },
                 {
@@ -2644,7 +2654,7 @@
         "钓鱼饵食适配模式": {
             "type": "select",
             "label": "饵食适配模式",
-            "description": "普通饵食保留渐入早期形态的快速识别；美味饵食恢复旧版仅识别完整感叹号，避免鱼饵自身红色造成过早收杆。美味饵食请先在钓场手动选好再启动任务。",
+            "description": "普通饵食使用快速识别。美味饵食也能提前收杆，识别小感叹号时会额外检查竖条和下方红点的位置与大小。请先在钓场选好美味饵食再启动任务。",
             "default_case": "普通饵食（快速）",
             "cases": [
                 {

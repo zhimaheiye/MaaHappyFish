@@ -16,6 +16,9 @@ class MockController:
     def __init__(self):
         self.actions = []
 
+    def post_screencap(self):
+        return None
+
     def post_touch_down(self, x, y):
         self.actions.append(f"TOUCH_DOWN({x}, {y})")
         return self
@@ -52,6 +55,7 @@ class MockArg:
 from agent.my_action import (
     InitSeaOtterStateAction,
     SeaOtterHarvestAction,
+    SeaOtterRecoverMissingGemAction,
     SeaOtterAdvancePairAction,
     SeaOtterReturnFromRecommendedAction,
     SeaOtterBoundaryIncompleteAction,
@@ -281,10 +285,11 @@ def test_last_friend_gray_arrow_harvest():
     init_act.run(ctx, None)
 
     ctx.run_recognition = lambda name, frame: SimpleNamespace(
-        hit=(frame != 1 if name == "SeaOtterGrayRightArrow" else True),
+        hit=name != "SeaOtterNoTargetGemBanner" and (name != "SeaOtterGrayRightArrow" or frame != 1),
         box=(45, 530, 80, 80),
     )
-    with patch("agent.my_action._capture_720p", side_effect=[0, 1, 2]):
+    with patch("agent.my_action._capture_720p", side_effect=[0, 1, 2]), \
+            patch("agent.my_action._sea_otter_wait_for_missing_gem", return_value=False):
         assert harvest_act.run(ctx, MockArg({"refresh_last_friend": True}))
     assert sea_otter_gem_state["current_side"] == "left"
     assert sea_otter_gem_state["total_harvests"] == 1
@@ -299,7 +304,9 @@ def test_last_friend_refresh_failure():
     ctrl = MockController()
     ctx = MockContext(ctrl)
     init_act.run(ctx, None)
-    ctx.run_recognition = lambda name, frame: SimpleNamespace(hit=True, box=(45, 530, 80, 80))
+    ctx.run_recognition = lambda name, frame: SimpleNamespace(
+            hit=name != "SeaOtterNoTargetGemBanner", box=(45, 530, 80, 80)
+        )
     with patch("agent.my_action._capture_720p", return_value=0):
         assert not harvest_act.run(ctx, MockArg({"refresh_last_friend": True}))
     assert [a for a in ctrl.actions if a in ('CLICK_NEXT', 'CLICK_PREV')] == ['CLICK_PREV']
@@ -316,10 +323,11 @@ def test_last_friend_right_returns_to_original_left():
         init_act.run(ctx, None)
         sea_otter_gem_state["current_side"] = "right"
         ctx.run_recognition = lambda name, frame: SimpleNamespace(
-            hit=(frame == 0 if name == "SeaOtterGrayRightArrow" else True),
+            hit=name != "SeaOtterNoTargetGemBanner" and (name != "SeaOtterGrayRightArrow" or frame == 0),
             box=(45, 530, 80, 80),
         )
-        with patch("agent.my_action._capture_720p", side_effect=[0, 1]):
+        with patch("agent.my_action._capture_720p", side_effect=[0, 1]), \
+                patch("agent.my_action._sea_otter_wait_for_missing_gem", return_value=False):
             if exhausted:
                 assert SeaOtterBoundaryIncompleteAction().run(
                     ctx, MockArg({"reason": "LAST_FRIEND_STAMINA_UNVERIFIED"}))
@@ -340,7 +348,9 @@ def test_last_friend_refresh_stop_and_empty_frame():
         ctrl = MockController()
         ctx = MockContext(ctrl)
         init_act.run(ctx, None)
-        ctx.run_recognition = lambda name, frame: SimpleNamespace(hit=True, box=(45, 530, 80, 80))
+        ctx.run_recognition = lambda name, frame: SimpleNamespace(
+            hit=name != "SeaOtterNoTargetGemBanner", box=(45, 530, 80, 80)
+        )
         original_click = ctrl.post_click
         def click(x, y):
             result = original_click(x, y)
@@ -354,6 +364,79 @@ def test_last_friend_refresh_stop_and_empty_frame():
         assert ('CLICK_NEXT' not in ctrl.actions)
         if not stop_after_prev:
             assert not ctrl.actions
+
+
+def test_missing_gem_uses_quick_collect_once_then_only_verified_bubbles():
+    ctrl = MockController()
+    ctx = MockContext(ctrl)
+    quick = (240, 620, 40, 40)
+    bubble = (620, 300, 32, 32)
+
+    def recognize(node, frame):
+        boxes = {
+            ("FriendGemQuickCollectAvailable", "initial"): quick,
+            ("FriendGemQuickCollectAvailable", "partial"): quick,
+            ("FriendGemCollectBubble", "partial"): bubble,
+        }
+        box = boxes.get((node, frame))
+        return SimpleNamespace(hit=bool(box), box=box)
+
+    ctx.run_recognition = recognize
+    init_act.run(ctx, MockArg())
+    with patch("agent.my_action._sea_otter_recovery_frame", side_effect=[
+        ("initial", 3), ("partial", 1), ("done", 0)
+    ]) as frames:
+        assert SeaOtterRecoverMissingGemAction().run(ctx, MockArg())
+    assert [call.kwargs.get("previous") for call in frames.call_args_list] == [None, 3, 1]
+    assert ctrl.actions == ["CLICK(260, 640)", "CLICK(636, 316)"]
+    assert sea_otter_gem_state["total_harvests"] == 0
+    assert sea_otter_gem_state["current_side"] == "left"
+
+
+def test_missing_gem_without_quick_collect_stops_when_a_bubble_has_no_effect():
+    ctrl = MockController()
+    ctx = MockContext(ctrl)
+    ctx.run_recognition = lambda node, _: SimpleNamespace(
+        hit=node == "FriendGemCollectBubble", box=(620, 300, 32, 32)
+    )
+    with patch("agent.my_action._sea_otter_recovery_frame", side_effect=[
+        ("initial", 4), (None, None)
+    ]):
+        assert not SeaOtterRecoverMissingGemAction().run(ctx, MockArg())
+    assert ctrl.actions == ["CLICK(636, 316)"]
+
+
+def test_vanished_gem_after_tap_recovers_without_counting_or_switching():
+    ctrl = MockController()
+    ctx = MockContext(ctrl)
+    ctx.run_recognition = lambda node, _: SimpleNamespace(
+        hit=node == "SeaOtterNoTargetGemBanner", box=(350, 180, 630, 45)
+    )
+    init_act.run(ctx, MockArg())
+    with patch("agent.my_action._capture_720p", return_value="banner"), \
+            patch("agent.my_action._recover_sea_otter_missing_gem", return_value=True) as recover, \
+            patch("agent.my_action.time.sleep"):
+        assert harvest_act.run(ctx, MockArg())
+    recover.assert_called_once_with(ctx, ctrl)
+    assert ctrl.actions == ["TOUCH_DOWN(85, 565)", "TOUCH_UP(0)"]
+    assert sea_otter_gem_state["total_harvests"] == 0
+
+
+def test_no_target_banner_after_navigation_recovers_new_friend_without_extra_click():
+    ctrl = MockController()
+    ctx = MockContext(ctrl)
+    ctx.run_recognition = lambda node, frame: SimpleNamespace(
+        hit=node == "SeaOtterNoTargetGemBanner" and frame == "banner",
+        box=(378, 181, 188, 33),
+    )
+    init_act.run(ctx, MockArg())
+    with patch("agent.my_action._capture_720p", return_value="banner"), \
+            patch("agent.my_action._recover_sea_otter_missing_gem", return_value=True) as recover, \
+            patch("agent.my_action.time.sleep"):
+        assert advance_act.run(ctx, MockArg())
+    recover.assert_called_once_with(ctx, ctrl)
+    assert ctrl.actions == ["CLICK_NEXT"]
+    assert sea_otter_gem_state["total_harvests"] == 0
 
 
 def test_friend_gate_pipeline():
@@ -374,6 +457,7 @@ def test_friend_gate_pipeline():
     assert "target" not in pipeline["SeaOtterStartAtFriendTank"]
     assert business_next("SeaOtterFriendRouter") == [
         "SeaOtterGuestGiftPopup",
+        "SeaOtterMissingGemWithStamina",
         "SeaOtterLimitReached",
         "SeaOtterHasStaminaPanel",
         "SeaOtterFriendLiked",
@@ -403,6 +487,7 @@ def test_friend_gate_pipeline():
     assert business_next("SeaOtterFriendUnliked") == ["SeaOtterKnownFriendRouter"]
     assert business_next("SeaOtterKnownFriendRouter") == [
         "SeaOtterGuestGiftPopup",
+        "SeaOtterMissingGemWithStamina",
         "SeaOtterGrayRightArrow",
         "SeaOtterExhausted",
         "SeaOtterHarvestable",

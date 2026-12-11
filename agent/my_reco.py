@@ -144,7 +144,7 @@ def _show_patrol_wait_status(context: Context, now: float, interval: float) -> N
     patrol_timer_state["wait_focus_visible"] = True
     wake_time = datetime.fromtimestamp(now + interval).strftime("%H:%M:%S")
     message = (
-        f"[巡检] 本轮多鱼缸巡检已完成，正在等待；"
+        f"[巡检] 正在等待；"
         f"下次主巡检 {wake_time}（约 {int(math.ceil(interval))} 秒后）。"
     )
     print(message, flush=True)

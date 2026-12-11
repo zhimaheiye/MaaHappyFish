@@ -106,11 +106,45 @@
             "Node.Action.Succeeded": "[巡检] 检测到误入大章鱼开贝壳页面，已点击该页面返回按钮并继续巡检。"
         }
     },
+    "PatrolCloseKissFishLocationPrompt": {
+        "recognition": "And",
+        "all_of": [
+            {"recognition": "OCR", "roi": [365, 290, 527, 45], "expected": "接吻鱼功能"},
+            {"recognition": "OCR", "roi": [365, 334, 527, 43], "expected": "手机定位权限"},
+            {"recognition": "TemplateMatch", "roi": [862, 224, 60, 61], "template": "宝石订单_补齐弹窗红叉.png", "threshold": 0.84}
+        ],
+        "box_index": 2,
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
+        "post_delay": 550,
+        "rate_limit": 900,
+        "focus": {
+            "Node.Action.Succeeded": "[巡检] 已点击接吻鱼定位提示右上的关闭按钮。"
+        }
+    },
+    "PatrolDismissLocationAndShakeNotice": {
+        "recognition": "And",
+        "all_of": [
+            {"recognition": "OCR", "roi": [508, 311, 425, 38], "expected": "位置及[震振]动权限"},
+            {"recognition": "OCR", "roi": [508, 347, 425, 37], "expected": "打开权限后再来"},
+            {"recognition": "TemplateMatch", "roi": [786, 444, 77, 76], "template": "绿色勾选按钮.png", "threshold": 0.84}
+        ],
+        "box_index": 2,
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
+        "post_delay": 550,
+        "rate_limit": 900,
+        "focus": {
+            "Node.Action.Succeeded": "[巡检] 已点击位置与震动权限说明的确认对号。"
+        }
+    },
     "PatrolStartRouter": {
         "recognition": "DirectHit",
         "action": "DoNothing",
         "timeout": 60000,
         "next": [
+            "[JumpBack]PatrolCloseKissFishLocationPrompt",
+            "[JumpBack]PatrolDismissLocationAndShakeNotice",
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
@@ -643,6 +677,8 @@
         "action": "DoNothing",
         "timeout": 30000,
         "next": [
+            "[JumpBack]PatrolCloseKissFishLocationPrompt",
+            "[JumpBack]PatrolDismissLocationAndShakeNotice",
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
@@ -686,6 +722,8 @@
         "action": "DoNothing",
         "timeout": 30000,
         "next": [
+            "[JumpBack]PatrolCloseKissFishLocationPrompt",
+            "[JumpBack]PatrolDismissLocationAndShakeNotice",
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
@@ -975,6 +1013,8 @@
         "action": "DoNothing",
         "timeout": 30000,
         "next": [
+            "[JumpBack]PatrolCloseKissFishLocationPrompt",
+            "[JumpBack]PatrolDismissLocationAndShakeNotice",
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
@@ -1018,6 +1058,8 @@
         "action": "DoNothing",
         "timeout": 30000,
         "next": [
+            "[JumpBack]PatrolCloseKissFishLocationPrompt",
+            "[JumpBack]PatrolDismissLocationAndShakeNotice",
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
@@ -1307,6 +1349,8 @@
         "action": "DoNothing",
         "timeout": 30000,
         "next": [
+            "[JumpBack]PatrolCloseKissFishLocationPrompt",
+            "[JumpBack]PatrolDismissLocationAndShakeNotice",
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
@@ -1350,6 +1394,8 @@
         "action": "DoNothing",
         "timeout": 30000,
         "next": [
+            "[JumpBack]PatrolCloseKissFishLocationPrompt",
+            "[JumpBack]PatrolDismissLocationAndShakeNotice",
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
@@ -2496,7 +2542,7 @@
         "action": "DoNothing",
         "timeout": 3500,
         "focus": {
-            "Node.Action.Succeeded": "[巡检] 已确认返回鱼缸 1，进入调度等待。"
+            "Node.Action.Succeeded": "[巡检] 已确认返回鱼缸 1。本轮多鱼缸巡检已完成。"
         },
         "next": [
             "[JumpBack]GlobalActivityPagePopup",
@@ -2524,7 +2570,7 @@
         "action": "DoNothing",
         "timeout": 3500,
         "focus": {
-            "Node.Action.Succeeded": "[巡检] 已确认返回鱼缸 2，进入调度等待。"
+            "Node.Action.Succeeded": "[巡检] 已确认返回鱼缸 2。本轮多鱼缸巡检已完成。"
         },
         "next": [
             "[JumpBack]GlobalActivityPagePopup",
@@ -2552,7 +2598,7 @@
         "action": "DoNothing",
         "timeout": 3500,
         "focus": {
-            "Node.Action.Succeeded": "[巡检] 已确认返回鱼缸 3，进入调度等待。"
+            "Node.Action.Succeeded": "[巡检] 已确认返回鱼缸 3。本轮多鱼缸巡检已完成。"
         },
         "next": [
             "[JumpBack]GlobalActivityPagePopup",

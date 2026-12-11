@@ -1,0 +1,138 @@
+{
+    "FriendHatchTask": {
+        "action": "Custom",
+        "custom_action": "FriendHatchSweepAction",
+        "next": ["FriendHatchDone"]
+    },
+    "FriendHatchDone": {
+        "focus": {"Node.Action.Succeeded": "[好友孵化] 已处理最后一位真实好友。"}
+    },
+    "FriendHatchList": {
+        "recognition": "OCR",
+        "expected": "我的好友|我的星级好友",
+        "roi": [70, 102, 215, 58]
+    },
+    "FriendHatchOtherFriendTab": {
+        "recognition": "OCR",
+        "expected": "未读留言最多保留|我的特别关注|添加好友",
+        "roi": [30, 90, 625, 92]
+    },
+    "FriendHatchSortActive": {
+        "recognition": "OCR",
+        "expected": "活跃度高到低",
+        "roi": [681, 106, 180, 49]
+    },
+    "FriendHatchSortDefault": {
+        "recognition": "OCR",
+        "expected": "默认排序",
+        "roi": [681, 106, 180, 49]
+    },
+    "FriendHatchSortHeader": {
+        "recognition": "OCR",
+        "expected": "默认排序|活跃度[高低]到[高低]|等级[高低]到[高低]",
+        "roi": [681, 106, 180, 49]
+    },
+    "FriendHatchSortMenuDefault": {
+        "recognition": "OCR",
+        "expected": "默认排序",
+        "roi": [707, 162, 178, 48]
+    },
+    "FriendHatchSortMenuActive": {
+        "recognition": "OCR",
+        "expected": "活跃度高到低",
+        "roi": [707, 212, 178, 45]
+    },
+    "FriendHatchRosterCount": {
+        "recognition": "OCR",
+        "expected": "^[xX×]?[0-9]{1,5}$",
+        "only_rec": true,
+        "roi": [1027, 115, 69, 33]
+    },
+    "FriendHatchFirstCard": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/first_card.png",
+        "threshold": 0.84,
+        "roi": [137, 250, 126, 106]
+    },
+    "FriendHatchFriendId": {
+        "recognition": "OCR",
+        "expected": "^I?D[:： ]+[0-9]{10}$|^ID[0-9]{10}$",
+        "roi": [379, 40, 286, 35]
+    },
+    "FriendHatchFriendIdContrast": {
+        "recognition": "OCR",
+        "only_rec": true,
+        "expected": "^I?D[:： ]+[0-9]{10}$|^ID[0-9]{10}$"
+    },
+    "FriendHatchFriendIdDigits": {
+        "recognition": "OCR",
+        "only_rec": true,
+        "expected": "^[:：]?[0-9]{10}$",
+        "roi": [420, 47, 143, 24]
+    },
+    "FriendHatchNpc": {
+        "recognition": "OCR",
+        "expected": "大章鱼博士|茜茜小公主",
+        "roi": [388, 32, 275, 65]
+    },
+    "FriendHatchBack": {
+        "recognition": "OCR",
+        "expected": "^返回$",
+        "roi": [20, 17, 141, 67]
+    },
+    "FriendHatchNext": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/next.png",
+        "threshold": 0.86,
+        "roi": [1145, 32, 109, 66]
+    },
+    "FriendHatchPrevious": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/previous.png",
+        "threshold": 0.86,
+        "roi": [1021, 32, 119, 66]
+    },
+    "FriendHatchRecommended": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/recommended.png",
+        "threshold": 0.86,
+        "roi": [1125, 145, 144, 119]
+    },
+    "FriendHatchCoral": {
+        "recognition": "TemplateMatch",
+        "template": ["friend_hatch/coral.png", "friend_hatch/coral_low.png"],
+        "threshold": [0.85, 0.84],
+        "order_by": "Score",
+        "roi": [760, 448, 300, 202]
+    },
+    "FriendHatchPark": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/park.png",
+        "threshold": 0.82,
+        "roi": [405, 12, 470, 140]
+    },
+    "FriendHatchParkClose": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/park_close.png",
+        "threshold": 0.85,
+        "roi": [1160, 22, 111, 96]
+    },
+    "FriendHatchBabyInfo": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/baby_info.png",
+        "threshold": 0.87,
+        "roi": [135, 132, 990, 420]
+    },
+    "FriendHatchGiftText": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/gift_text.png",
+        "threshold": 0.84,
+        "roi": [295, 435, 278, 76]
+    },
+    "FriendHatchGiftConfirm": {
+        "recognition": "TemplateMatch",
+        "template": "friend_hatch/gift_confirm.png",
+        "threshold": 0.88,
+        "roi": [858, 588, 162, 78]
+    }
+}

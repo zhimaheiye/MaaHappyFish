@@ -24,7 +24,6 @@
             "[JumpBack]GlobalSpecialOfferPopup",
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
-            "ManateeSelectFood",
             "ManateeTankIdentity",
             "ManateeStartFromFriendList",
             "ManateeWeekendGate",
@@ -128,13 +127,15 @@
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
             "ManateeExhausted",
+            "ManateeFoodPanel",
+            "ManateeFeedUntilExhausted",
             "ManateeOpenFeed"
         ],
         "on_error": [
             "ManateeAbort"
         ],
         "focus": {
-            "Node.Action.Succeeded": "[海牛先生] 已确认进入海牛先生页面，准备打开喂食。"
+            "Node.Action.Succeeded": "[海牛先生] 已确认海牛先生页面，正在检查体力和喂食状态。"
         }
     },
     "ManateeOpenFeed": {
@@ -155,7 +156,7 @@
             "[JumpBack]GlobalSpecialOfferPopup",
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
-            "ManateeSelectFood"
+            "ManateeFoodPanel"
         ],
         "on_error": [
             "ManateeAbort"
@@ -164,35 +165,58 @@
             "Node.Action.Succeeded": "[海牛先生] 已识别并点击好友喂食按钮，正在选择鱼食。"
         }
     },
+    "ManateeFoodPanel": {
+        "recognition": "OCR",
+        "expected": "选择喂食",
+        "roi": [785, 220, 315, 76],
+        "timeout": 5000,
+        "next": ["ManateeSelectFood"],
+        "on_error": ["ManateeAbort"]
+    },
     "ManateeSelectFood": {
-        "recognition": "TemplateMatch",
-        "template": "海牛先生_选择喂食.png",
-        "threshold": 0.8,
-        "roi": [
-            795,
-            265,
-            159,
-            135
+        "recognition": "And",
+        "all_of": [
+            "ManateeTankIdentity",
+            "ManateeFoodPanel",
+            {
+                "recognition": "TemplateMatch",
+                "template": "海牛先生_选择喂食.png",
+                "threshold": 0.8,
+                "roi": [795, 265, 275, 135]
+            }
         ],
-        "action": "Click",
+        "box_index": 2,
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
         "post_delay": 500,
+        "timeout": 5000,
         "next": [
             "[JumpBack]GlobalActivityPagePopup",
             "[JumpBack]GlobalDailySignPopup",
             "[JumpBack]GlobalSpecialOfferPopup",
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
+            "ManateeExhausted",
             "ManateeFeedUntilExhausted"
         ],
         "on_error": [
             "ManateeAbort"
         ],
         "focus": {
-            "Node.Action.Succeeded": "[海牛先生] 已选择指定鱼食，开始投喂；每次投喂前检查剩余体力，体力归零后立即停止。"
+            "Node.Action.Succeeded": "[海牛先生] 已点击海草，正在确认选中状态。"
         }
     },
     "ManateeFeedUntilExhausted": {
-        "recognition": "DirectHit",
+        "recognition": "And",
+        "all_of": [
+            "ManateeTankIdentity",
+            {
+                "recognition": "TemplateMatch",
+                "template": "海牛先生_已选海草.png",
+                "threshold": 0.8,
+                "roi": [1145, 285, 95, 78]
+            }
+        ],
         "action": "Custom",
         "custom_action": "FeedManateeUntilExhaustedAction",
         "custom_action_param": {
@@ -369,9 +393,13 @@
     },
     "ManateeAbort": {
         "recognition": "DirectHit",
-        "action": "StopTask",
+        "action": "Custom",
+        "custom_action": "FailTaskAction",
+        "custom_action_param": {
+            "message": "[海牛先生] ERROR: 未确认预期页面、指定海草或喂食终态，已停止。"
+        },
         "focus": {
-            "Node.Action.Succeeded": "[海牛先生] 页面门禁、截图或安全终态未通过，已停止且不再继续点击；请查看识别日志。"
+            "Node.Action.Failed": "[海牛先生] 未确认预期页面、指定海草或喂食终态，任务失败。"
         }
     }
 }

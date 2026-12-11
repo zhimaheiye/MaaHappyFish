@@ -43,6 +43,11 @@
 - 多鱼缸巡检分别通过 `[JumpBack]PatrolShellEntryMisTouchPopup` 和 `[JumpBack]PatrolShellPagePopup` 处理第一、第二层；收鱼挂机对应使用 `HandleShellEntryMisTouch` 与 `HandleShellPage`。独立开贝壳任务在第一层继续点击“进入”，只有收鱼/巡检把它视为误触返回。
 - 此页面不得使用 `活动页面_退出.png` 代替识别；两种模板代表不同页面状态。
 
+## 特惠礼包弹窗关闭
+
+- 共享 `GlobalSpecialOfferPopup` 分别确认橙色「特惠礼包」和蓝色「1 元超值礼」的标题，再在同帧确认各自的红叉。蓝色版式只在 `[930,80,94,90]` 搜索红叉并点命中框中心；该区域、模板兼容性和识别结果见 [全局弹窗](features/daily-sign.md)。
+- 鱼缸模板在弹窗调暗的背景里仍可能命中。蓝色版式先确认标题和红叉都消失，再确认鱼缸，才通过 JumpBack 交还原任务。
+
 ## 快报页面关闭
 
 - 页面门禁：在 `[635,23,226,162]` OCR 识别“快报”。

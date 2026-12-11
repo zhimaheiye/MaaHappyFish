@@ -24,6 +24,8 @@ HANDLER_NODES = {
     "GlobalDailySignClaim",
     "GlobalDailySignClaimByOcr",
     "GlobalSpecialOfferPopup",
+    "GlobalOneYuanOfferClose",
+    "GlobalOneYuanOfferDismissed",
     "GlobalNewsPopup",
     "GlobalLevelUpPopup",
 }
@@ -82,7 +84,8 @@ PAGE_LOCAL_CHAINS = {
     "sea_otter_gem.json": {
         "SeaOtterHomeReturnRouter", "SeaOtterUnusedStaminaDialog",
         "SeaOtterHomeAtTank", "SeaOtterHomeClickBack", "SeaOtterHomeReturnWait",
-        "SeaOtterGuestGiftPopup",
+        "SeaOtterGuestGiftPopup", "SeaOtterStartFromMyFriendsList",
+        "SeaOtterMissingGemWithStamina",
     },
     # Custom actions finish/resume a visually verified performance or settlement.
     "band_fish.json": {
@@ -115,6 +118,11 @@ PAGE_LOCAL_CHAINS = {
     # The return action verifies each fish-baby layer, then re-enters the router
     # that already prioritizes global popups. Do not interrupt that cleanup chain.
     "patrol.json": {"PatrolStartAtFishBabySelection", "PatrolStartAtFishBabyHome"},
+    "friend_hatch.json": {"FriendHatchTask"},
+    "manatee.json": {"ManateeFoodPanel"},
+    "gem_order.json": {
+        "GemOrderCloseMissingGemPopup", "GemOrderMissingGemPopupGone", "GemOrderResumeDiscard",
+    },
     "golden_dolphin.json": {"GoldenDolphinResumeSettlement"},
     "shake_game.json": {"ShakeGameResumeSettlement"},
     # The daily completion bridge does not navigate into another page.
@@ -167,6 +175,9 @@ def assert_global_popup_coverage(pipeline, locations):
     ), "intentional activity must precede accidental activity handling"
 
     missing = []
+    patrol_prompt_nodes = {"PatrolStartRouter"} | {
+        f"PatrolCollectTank{tank}{suffix}" for tank in (1, 2, 3) for suffix in ("", "ImageWindow")
+    }
     for name, node in pipeline.items():
         if locations[name].name in ISOLATED_PIPELINES:
             continue
@@ -177,7 +188,13 @@ def assert_global_popup_coverage(pipeline, locations):
             continue
         if name in PAGE_LOCAL_CHAINS.get(locations[name].name, set()):
             continue
-        if successors[:len(GLOBAL_HANDLERS)] != GLOBAL_HANDLERS:
+        expected = GLOBAL_HANDLERS
+        if name in patrol_prompt_nodes:
+            expected = [
+                "[JumpBack]PatrolCloseKissFishLocationPrompt",
+                "[JumpBack]PatrolDismissLocationAndShakeNotice",
+            ] + GLOBAL_HANDLERS
+        if successors[:len(expected)] != expected:
             missing.append(f"{locations[name]}::{name}")
     assert not missing, "global popup handlers are not first:\n" + "\n".join(missing)
 
@@ -266,14 +283,25 @@ def run_tests():
     assert auto_closed["action"] == "DoNothing"
 
     offer = pipeline["GlobalSpecialOfferPopup"]
-    assert offer["template"] == "特惠礼包_识别.png"
+    assert offer["recognition"] == "Or"
+    assert set(offer["any_of"]) == {"GlobalOneYuanOfferTitle", "GlobalSpecialOfferTitle"}
     assert offer["action"] == "DoNothing"
-    assert offer["next"] == ["GlobalSpecialOfferClose"]
+    assert offer["next"] == ["GlobalOneYuanOfferClose", "GlobalSpecialOfferClose"]
 
     offer_close = pipeline["GlobalSpecialOfferClose"]
-    assert offer_close["template"] == "特惠礼包_关闭.png"
+    title, button = offer_close["all_of"]
+    assert pipeline[title]["template"] == "特惠礼包_识别.png"
+    assert button["template"] == "特惠礼包_关闭.png"
+    assert offer_close["box_index"] == 1
     assert offer_close["action"] == "Click"
     assert "target" not in offer_close
+    blue = pipeline["GlobalOneYuanOfferClose"]
+    assert blue["all_of"] == ["GlobalOneYuanOfferTitle", "GlobalOneYuanOfferCloseButton"]
+    assert blue["box_index"] == 1 and blue["custom_action"] == "ClickRecognizedCenterAction"
+    assert blue["next"] == ["GlobalOneYuanOfferDismissed"]
+    dismissed = pipeline["GlobalOneYuanOfferDismissed"]
+    assert dismissed["inverse"] and set(dismissed["any_of"]) == set(blue["all_of"])
+    assert dismissed["next"] == ["ConfirmMainScreen"]
 
     news = pipeline["GlobalNewsPopup"]
     assert news["recognition"] == "OCR"

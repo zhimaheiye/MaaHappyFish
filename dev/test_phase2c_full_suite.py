@@ -119,6 +119,9 @@ class MockController:
         return MockScreencapJob(f)
 
 class MockTasker:
+    running = True
+    stopping = False
+
     def __init__(self, controller):
         self.controller = controller
 
@@ -193,9 +196,9 @@ assert reco.analyze(MockContext(mock_h), MockArg()) is None
 original_detector = my_action_module.detect_bite_color_geo_strict
 detector_calls = []
 
-def fake_detector(crop, early=False):
-    detector_calls.append(early)
-    return (early, {"stage": "early"} if early else None)
+def fake_detector(crop, early=False, *, special_early=False):
+    detector_calls.append((early, special_early))
+    return early or special_early, None
 
 try:
     my_action_module.detect_bite_color_geo_strict = fake_detector
@@ -203,8 +206,8 @@ try:
     fishing_state["bite_mode"] = "special"
     assert my_action_module._watch_bite_and_reel(
         mock_special, [380, 260, 480, 300], 1134, 578, 0.05, time.perf_counter() - 4.0
-    ) is False
-    assert True not in detector_calls
+    ) is True
+    assert (False, True) in detector_calls and (True, False) not in detector_calls
 
     detector_calls.clear()
     mock_ordinary = MockController([normal_full])
@@ -212,11 +215,11 @@ try:
     assert my_action_module._watch_bite_and_reel(
         mock_ordinary, [380, 260, 480, 300], 1134, 578, 0.05, time.perf_counter() - 4.0
     ) is True
-    assert True in detector_calls
+    assert (True, False) in detector_calls and (False, True) not in detector_calls
 finally:
     my_action_module.detect_bite_color_geo_strict = original_detector
 
-print("  >>> Test I PASS: 不限次数不触发上限；特殊模式仅严格识别，普通模式保留早期识别！")
+print("  >>> Test I PASS: 不限次数与两种饵食的早期识别分流通过")
 
 print("\n================================================================================")
 print("=== A ~ I 全部验证 100% 通过！Phase 2C Candidate Ready！===")

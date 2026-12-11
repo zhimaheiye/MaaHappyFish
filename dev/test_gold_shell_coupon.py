@@ -160,13 +160,14 @@ def test_case_3_exchange_success_verification():
         "GoldShellCouponGreatButton",
         "GoldShellCouponRewardPopup",
         "GoldShellCouponExchangeDisappeared",
-        "GoldShellCouponExchangeVerifyFailed",
     ], "PostExchangeRouter 必须先点确认对号，再点太好了，再判定结算弹窗/按钮消失/失败兜底"
 
     confirm = pdata["GoldShellCouponConfirmPopup"]
-    assert confirm["template"] == "绿色勾选按钮.png"
-    assert confirm["action"] == "Click"
-    assert confirm["roi"] == [751, 404, 153, 150]
+    text_gate, button = confirm["all_of"]
+    assert text_gate == "GoldShellCouponConfirmText"
+    assert button["template"] == "绿色勾选按钮.png"
+    assert button["roi"] == [751, 404, 153, 150]
+    assert confirm["box_index"] == 1 and confirm["custom_action"] == "ClickRecognizedCenterAction"
     assert business_next(confirm) == ["GoldShellCouponPostConfirmRouter"]
 
     post_confirm = pdata["GoldShellCouponPostConfirmRouter"]
@@ -174,8 +175,8 @@ def test_case_3_exchange_success_verification():
         "GoldShellCouponGreatButton",
         "GoldShellCouponRewardPopup",
         "GoldShellCouponExchangeDisappeared",
-        "GoldShellCouponExchangeVerifyFailed",
     ]
+    assert post_confirm["on_error"] == ["GoldShellCouponExchangeVerifyFailed"]
     great = pdata["GoldShellCouponGreatButton"]
     assert great["recognition"] == "OCR"
     assert great["expected"] == "^太好了$"
@@ -226,13 +227,14 @@ def test_case_4_exchange_unresponsive_verify_failed():
     assert "加他为好友" in reject["expected"]
     assert business_next(reject) == ["GoldShellCouponReturnCategory"]
     assert candidates[1] == "GoldShellCouponConfirmPopup", "拒绝加好友之后，确认对号必须优先于按钮消失判定"
-    assert candidates[-1] == "GoldShellCouponExchangeVerifyFailed", "PostExchangeRouter 兜底必须是 ExchangeVerifyFailed"
+    assert pdata["GoldShellCouponPostExchangeRouter"]["on_error"] == ["GoldShellCouponExchangeVerifyFailed"]
     assert candidates.index("GoldShellCouponConfirmPopup") < candidates.index(
         "GoldShellCouponExchangeDisappeared"
     )
 
     node_failed = pdata["GoldShellCouponExchangeVerifyFailed"]
-    assert node_failed.get("action") == "StopTask", "Case 4 失败: ExchangeVerifyFailed 必须为 StopTask 熔断动作"
+    assert node_failed["custom_action"] == "FailTaskAction"
+    assert not node_failed.get("on_error")
     assert "next" not in node_failed, "Case 4 失败: ExchangeVerifyFailed 绝不能有 next 节点，杜绝流向返回或 DONE"
 
     print("  >>> PASS: Case 4 验证通过 (无对号且未生效时严禁假完成；对号弹窗期间按钮仍在不算失败)")
@@ -351,6 +353,8 @@ def test_case_8_gold_page_identity_resume_and_starfish_recovery():
     assert width <= 232 and height <= 195, f"金贝壳_识别.png {width}x{height} 超出 ROI 232x195"
 
     assert business_next(pdata["GoldShellCouponRouter"]) == [
+        "GoldShellCouponConfirmPopup",
+        "GoldShellCouponConfirmText",
         "GoldShellCouponVerifyGoldPage",
         "GoldShellCouponVerifyCategoryPage",
         "GoldShellCouponEntry",

@@ -8,6 +8,7 @@
             "[JumpBack]GlobalSpecialOfferPopup",
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
+            "GemOrderCloseMissingGemPopup",
             "GemOrderOnPage",
             "GemOrderOpenEntry",
             "GemOrderAbort"
@@ -76,6 +77,7 @@
             "[JumpBack]GlobalSpecialOfferPopup",
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
+            "GemOrderCloseMissingGemPopup",
             "GemOrderAllIssued",
             "GemOrderSpecialCompletable",
             "GemOrderNormalCompletable",
@@ -175,11 +177,52 @@
             "[JumpBack]GlobalSpecialOfferPopup",
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
+            "GemOrderCloseMissingGemPopup",
             "GemOrderOnPage"
         ],
         "on_error": [
             "GemOrderAbort"
         ]
+    },
+    "GemOrderMissingGemText": {
+        "recognition": "OCR",
+        "expected": "缺少以下宝.*补[齐齊]",
+        "roi": [350, 224, 580, 72]
+    },
+    "GemOrderMissingGemCloseButton": {
+        "recognition": "TemplateMatch",
+        "template": "宝石订单_补齐弹窗红叉.png",
+        "roi": [896, 182, 74, 71],
+        "threshold": 0.8
+    },
+    "GemOrderCloseMissingGemPopup": {
+        "recognition": "And",
+        "all_of": ["GemOrderOnPage", "GemOrderMissingGemText", "GemOrderMissingGemCloseButton"],
+        "box_index": 2,
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
+        "post_delay": 500,
+        "timeout": 4000,
+        "next": ["GemOrderMissingGemPopupGone"],
+        "on_error": ["GemOrderAbort"],
+        "focus": "[宝石订单] 缺宝石提示已识别，关闭后丢弃当前订单。"
+    },
+    "GemOrderMissingGemPopupGone": {
+        "recognition": "Or",
+        "any_of": ["GemOrderMissingGemText", "GemOrderMissingGemCloseButton"],
+        "inverse": true,
+        "action": "DoNothing",
+        "timeout": 4000,
+        "next": ["GemOrderResumeDiscard"],
+        "on_error": ["GemOrderAbort"]
+    },
+    "GemOrderResumeDiscard": {
+        "recognition": "And",
+        "all_of": ["GemOrderOnPage"],
+        "action": "DoNothing",
+        "timeout": 4000,
+        "next": ["GemOrderAllIssued", "GemOrderDiscard"],
+        "on_error": ["GemOrderAbort"]
     },
     "GemOrderDiscard": {
         "recognition": "OCR",
@@ -299,9 +342,13 @@
     },
     "GemOrderAbort": {
         "recognition": "DirectHit",
-        "action": "StopTask",
+        "action": "Custom",
+        "custom_action": "FailTaskAction",
+        "custom_action_param": {
+            "message": "[宝石订单] ERROR: 页面门禁或关键按钮未通过，已安全停止且未继续点击。"
+        },
         "focus": {
-            "Node.Action.Succeeded": "[宝石订单] 页面门禁或关键按钮未通过，已安全停止且未继续点击。"
+            "Node.Action.Failed": "[宝石订单] 页面门禁或关键按钮未通过，已安全停止且未继续点击。"
         }
     }
 }

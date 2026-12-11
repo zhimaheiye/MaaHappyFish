@@ -260,18 +260,61 @@
     },
     "PatrolMagicReturn": {
         "recognition": "OCR",
-        "expected": "返回",
+        "expected": "^返回$",
         "roi": [
             1,
             0,
             189,
             119
         ],
-        "action": "Click",
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
         "post_delay": 1500,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "[巡检-魔力召唤] 已返回主鱼缸，继续巡检调度。"
+            "Node.Action.Succeeded": "[巡检-魔力召唤] 已点击返回，正在确认主鱼缸页面。"
+        },
+        "next": [
+            "[JumpBack]GlobalActivityPagePopup",
+            "[JumpBack]GlobalDailySignPopup",
+            "[JumpBack]GlobalSpecialOfferPopup",
+            "[JumpBack]GlobalNewsPopup",
+            "[JumpBack]GlobalLevelUpPopup",
+            "PatrolMagicReturnRouter"
+        ],
+        "on_error": [
+            "PatrolMagicAbort"
+        ]
+    },
+    "PatrolMagicReturnRouter": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "timeout": 5000,
+        "next": [
+            "[JumpBack]GlobalActivityPagePopup",
+            "[JumpBack]GlobalDailySignPopup",
+            "[JumpBack]GlobalSpecialOfferPopup",
+            "[JumpBack]GlobalNewsPopup",
+            "[JumpBack]GlobalLevelUpPopup",
+            "PatrolVerifyMainTank1AfterCycle",
+            "PatrolVerifyMainTank2AfterCycle",
+            "PatrolVerifyMainTank3AfterCycle",
+            "PatrolMagicReturnAgain"
+        ],
+        "on_error": ["PatrolMagicAbort"]
+    },
+    "PatrolMagicReturnAgain": {
+        "recognition": "And",
+        "all_of": [
+            {"recognition": "OCR", "roi": [468, 0, 345, 146], "expected": "^魔力\\s*召[唤喚]$"},
+            "PatrolMagicReturn"
+        ],
+        "box_index": 1,
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
+        "post_delay": 1500,
+        "focus": {
+            "Node.Action.Succeeded": "[巡检-魔力召唤] 仍在召唤页，已再次点击返回，正在确认主鱼缸。"
         },
         "next": [
             "[JumpBack]GlobalActivityPagePopup",

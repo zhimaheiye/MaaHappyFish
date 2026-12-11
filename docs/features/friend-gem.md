@@ -228,7 +228,7 @@ FriendGemResetAttempts (attempts 清零，miss_count 清零)
 2. **快捷摸宝成功点击后，本好友处理即告结束**：当前好友内绝不再进入 `FriendGemImageFallbackRouter` / `FriendGemCollectBubble` / `FriendGemWaitForBubble`（旧 `FriendGemQuickCollectVerifyExhausted` on_error → `VerifyFallback` 降级链已删除）。
 3. 若命中同 ROI 的 `好友摸宝快捷键_不可用.png`，立即转入 `FriendGemImageFallbackRouter`，沿用 `金币气泡.png` 逐个识别点击流程。
 4. 一旦本好友进入图像识别降级路径，收取及等待循环不再反复检测快捷键；切换下一位好友后才重新判断快捷键状态。
-5. 两个快捷键模板仅接入 `FriendGemTask`。`SeaOtterGemTask` 不引用它们，仍只允许点击左下角海獭执行摸宝。
+5. 两个快捷键模板供 `FriendGemTask` 与海獭的[无目标宝石补救分支](sea-otter-gem.md#2026-12-04-无目标宝石横幅与当前好友收宝补救)复用。海獭补救须先识别短横幅并复核当前好友正体力。
 
 2026-09-18 快捷摸宝后语义修正：不再强求体力耗尽，未耗尽也正常切下一位（纯 Pipeline 修改，Agent 逻辑未动）。专项测试 `dev/test_friend_gem.py`（Case 1~5 + 静态可达性契约）全部通过；代码级验证完成，待实机复测。
 

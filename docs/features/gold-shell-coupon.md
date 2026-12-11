@@ -12,6 +12,8 @@
 
 ## 已完成问题记录
 
+- 2026-11-17：15:49 原生日志显示绿勾匹配得分 0.921472，识别框 `[793,449,64,64]`，实际点击 `(816,450)` 落在框的上沿，随后画面仍为扣券确认。`StopTask` 又使 `DailyRoutineTask` 被标为成功。改为兑换正文与绿勾同帧命中才点绿勾中心，点击后最多等待 5 秒，仍无法确认结果则返回 FAILED。独立入口和日常进入本步骤时均可从已打开的确认弹窗接手，只识别到正文时安全失败。15:51 的后续日志走的是未识别到兑换按钮的回缸分支，无法据此确认 15:49 的点击生效。
+- 本次使用 MaaDebugger 1.20.1 和 MaaFramework 5.12.3 检查用户截图中的游戏预览。裁出并还原到 1280×720 后，正文置信度 0.988537，绿勾模板 0.924769，组合门禁命中绿勾框 `[796,449,64,64]`。金海豚局内、乐队鱼确认和普通开贝壳三张画面均未通过该门禁。322 条正则、1005 个节点的原生资源加载和 Agent 注册引用通过。实机兑换及结算待自然验证。旧金贝壳专项及日常调度专项仍断言原有确认路由，其中金贝壳专项还要求 `StopTask`，本次未执行或修改这些专项。
 - 2026-09-16：点击兑换后出现消耗确认对号时，右上角兑换按钮仍在是正常状态；旧逻辑把它当作未生效并停止。已补对号、太好了结算及两次返回，并使用金贝壳专属模板排除海星宠物页。代码级验证完成，实际兑换闭环待自然复测。
 - 2026-09-28：12:30:19~20 日志确认鱼缸 3 无贝壳入口，已补编号门禁切回鱼缸 1；12:38:44~45 已在 1 缸，但入口单帧匹配只有 0.545，旧路由立即停止。已在主鱼缸门禁下等待 700ms 并最多重新识别 12 次，不降低阈值或盲点。专项 10 项、Pipeline 资源及 Agent 引用代码级通过，本次未做 MFA/模拟器交互。
 
@@ -23,6 +25,7 @@
 
 ```text
 GoldShellCouponTask -> GoldShellCouponRouter
+                         ├─ 阶段 4: 已打开扣券确认弹窗 -> 同帧确认正文和绿勾 -> 点绿勾中心
                          ├─ 阶段 3: 已在金贝壳主页 (GoldShellCouponVerifyGoldPage / 金贝壳_识别.png)
                          ├─ 阶段 2: 已在贝壳分类页 (GoldShellCouponVerifyCategoryPage) -> 点击进入金贝壳
                          ├─ 阶段 1: 鱼缸 1/2 有贝壳入口 -> 点击贝壳入口
@@ -33,6 +36,7 @@ GoldShellCouponTask -> GoldShellCouponRouter
                          └─ 未知状态 -> GoldShellCouponAbort (安全停止，严禁盲点)
 ```
 
+- **阶段 4（扣券确认弹窗）**：正文和绿勾同帧命中时，只点识别框中心一次，再等兑换结果。只命中正文时安全失败，避免点击弹窗背景。仅在这次兑换流程内处理结算弹窗。
 - **阶段 3（金贝壳主页）**：命中 `金贝壳_识别.png`（ROI `[515, 360, 232, 195]`）后直接检查兑换按钮。
 - **阶段 2（贝壳分类页）**：命中顶部 `开贝壳_误触识别.png`（ROI `[498, 80, 280, 191]`），在 `[904, 579, 108, 40]` OCR 识别点击右侧“进入”按钮。
 - **阶段 1（鱼缸 1/2）**：命中 `开贝壳_入口.png`（ROI `[289, 492, 168, 139]`），点击进入分类页。
@@ -49,6 +53,7 @@ GoldShellCouponTask -> GoldShellCouponRouter
 flowchart TD
     Task[GoldShellCouponTask] --> Router{GoldShellCouponRouter 步骤恢复}
     
+    Router -- 阶段4: 已打开扣券确认 --> ConfirmPopup
     Router -- 阶段3: 已在金贝壳主页 --> VerifyGold[GoldShellCouponVerifyGoldPage]
     Router -- 阶段2: 已在分类页 --> VerifyCat[GoldShellCouponVerifyCategoryPage]
     Router -- 阶段1: 鱼缸1/2有入口 --> Entry[GoldShellCouponEntry: 点击开贝壳_入口.png]
@@ -88,8 +93,8 @@ flowchart TD
     PostConfirm -- 方案A --> ExchDisappeared
     ExchDisappeared --> ReturnCat
 
-    PostRouter -- 无对号且按钮未消失且无结算弹窗 --> ExchFailed[GoldShellCouponExchangeVerifyFailed: StopTask 失败熔断]
-    PostConfirm -- 确认后仍无结果 --> ExchFailed
+    PostRouter -- 5秒未确认兑换进展 --> ExchFailed[GoldShellCouponExchangeVerifyFailed: FailTaskAction]
+    PostConfirm -- 5秒未确认兑换结果 --> ExchFailed
 
     CheckExchange -- 未命中 --> RetryExchange[GoldShellCouponExchangeRetry: 短暂延迟后再次识别兑换]
     RetryExchange -- 命中 --> PostRouter
@@ -126,11 +131,12 @@ flowchart TD
 | `GoldShellCouponExchangeRetry` | `OCR` | `^[兑兌][换換]$` | `[1136, 41, 91, 35]` | `Click` | 兑换按钮重试节点 |
 | `GoldShellCouponPostExchangeRouter` | `DirectHit` | - | - | `DoNothing` | 兑换后先排除加好友文案，再识别确认对号 |
 | `GoldShellCouponRejectAddFriend` | `OCR` | `不是你的好友\|加他为好友\|加好友邀请已经发出` | `[250, 140, 820, 400]` | `DoNothing` | 画面是加好友提示时不点绿色勾选，改为返回分类页 |
-| `GoldShellCouponConfirmPopup` | `TemplateMatch` (0.8) | `绿色勾选按钮.png` | `[751, 404, 153, 150]` | `Click` | 消耗确认弹窗对号。此弹窗出现时右上角兑换按钮仍在是正常的 |
+| `GoldShellCouponConfirmText` | `OCR` | “兑换金贝壳券需要消耗”（兼容繁简混排） | `[505, 292, 426, 78]` | `FailTaskAction` | 用作绿勾的前置识别；在启动路由中单独命中时安全失败 |
+| `GoldShellCouponConfirmPopup` | `And` | 确认正文和 `绿色勾选按钮.png`（0.8） | 绿勾 `[751, 404, 153, 150]` | `ClickRecognizedCenterAction` | `box_index: 1` 取绿勾框。此时右上角兑换按钮仍可见 |
 | `GoldShellCouponPostConfirmRouter` | `DirectHit` | - | - | `DoNothing` | 点完对号后再核实结算弹窗或兑换按钮消失 |
 | `GoldShellCouponRewardPopup` | `OCR` | `^(确定\|確定\|恭喜\|获得\|獲得\|奖励\|獎勵)$` | 全屏 | `Click` | 方案 B: 结算获得弹窗关闭 |
 | `GoldShellCouponExchangeDisappeared` | `Custom` | `CheckExchangeDisappearedReco` | `[1136, 41, 91, 35]` | `DoNothing` | 方案 A: 兑换按钮消失确认 |
-| `GoldShellCouponExchangeVerifyFailed` | `DirectHit` | - | - | `StopTask` | 状态未变熔断，严禁假完成 |
+| `GoldShellCouponExchangeVerifyFailed` | `DirectHit` | - | - | `FailTaskAction` | 等待兑换进展或结果超时后，向独立任务或日常返回 FAILED |
 | `GoldShellCouponReturnCategory` | `OCR` | `返回` | `[0, 0, 189, 146]` | `Click` | 第 1 次返回：从金贝壳页返回分类页 |
 | `GoldShellCouponVerifyCategoryAfterReturn` | `TemplateMatch` (0.8) | `开贝壳_误触识别.png` | `[498, 80, 280, 191]` | `DoNothing` | 中间状态门禁：确认退回分类页后方可下发下一点击 |
 | `GoldShellCouponReturnTank` | `OCR` | `返回` | `[0, 0, 189, 146]` | `Click` | 第 2 次返回：从分类页返回主鱼缸 |
@@ -148,11 +154,11 @@ flowchart TD
 
 ### 2. 兑换后结果验证 (`GoldShellCouponPostExchangeRouter`)
 严禁点击“兑换”后仅靠 `post_delay` 就假定成功并返回。点击后流入状态验证路由器：
-- **优先：消耗确认对号** (`GoldShellCouponConfirmPopup`)：实机确认弹窗文案为“兑换金贝壳券需要消耗25个贝壳券，是否继续呢？”，必须先点击绿色对号。此弹窗出现时右上角“兑换”按钮依然存在，这是正常的，不得据此判失败；
+- **优先：消耗确认对号** (`GoldShellCouponConfirmPopup`)：实机正文为“兑换金贝壳券需要消耗25个贝壳券，是否继续呢？”。正文与绿色对号同帧命中才点击绿勾中心。此弹窗出现时右上角“兑换”按钮依然存在；
 - **结算：太好了** (`GoldShellCouponGreatButton`)：点完对号后，在 `[568, 512, 153, 51]` OCR 点击“太好了”，再执行两次返回；
 - **方案 A (按钮消失)**：点完对号后再通过 `CheckExchangeDisappearedReco` 核实 `[1136, 41, 91, 35]` 兑换文字已消失；
 - **方案 B (结算弹窗)**：通过 `GoldShellCouponRewardPopup` 捕获并关闭获得/结算弹窗；
-- **异常熔断 (`GoldShellCouponExchangeVerifyFailed`)**：既没有确认对号、也没有结算弹窗，且兑换按钮仍在，才触发 `StopTask` 熔断，绝不假完成。
+- **异常熔断 (`GoldShellCouponExchangeVerifyFailed`)**：两个结果路由均以 `on_error` 接入失败节点，最多等待 5 秒。点击失败或超时均由 `FailTaskAction` 报告 FAILED，不重复提交确认。
 
 ### 3. 未识别到“兑换”时的语义收紧
 - 只有在金贝壳主页专属门禁成立 + 多次复核均无兑换按钮时，才流转到 `GoldShellCouponNoExchange`，正常结束并安全返回鱼缸。

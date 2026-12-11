@@ -861,6 +861,8 @@ def test_gold_shell_coupon_contract_cases():
     # Case 3, 4, 5: 步骤恢复路由器 (金贝壳主页优先，其次分类页、主鱼缸入口，误入海星页可恢复)
     router_next = business_next(gsc_pipeline["GoldShellCouponRouter"])
     assert router_next == [
+        "GoldShellCouponConfirmPopup",
+        "GoldShellCouponConfirmText",
         "GoldShellCouponVerifyGoldPage",
         "GoldShellCouponVerifyCategoryPage",
         "GoldShellCouponEntry",
@@ -893,8 +895,8 @@ def test_gold_shell_coupon_contract_cases():
         "GoldShellCouponGreatButton",
         "GoldShellCouponRewardPopup",
         "GoldShellCouponExchangeDisappeared",
-        "GoldShellCouponExchangeVerifyFailed",
     ], "Case 7 失败: PostExchangeRouter 分支不完整"
+    assert post_router["on_error"] == ["GoldShellCouponExchangeVerifyFailed"]
     great = gsc_pipeline["GoldShellCouponGreatButton"]
     assert great["expected"] == "^太好了$"
     assert great["roi"] == [568, 512, 153, 51]

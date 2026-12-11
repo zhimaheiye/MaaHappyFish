@@ -219,20 +219,69 @@
         "action": "DoNothing"
     },
     "GlobalSpecialOfferPopup": {
+        "recognition": "Or",
+        "any_of": ["GlobalOneYuanOfferTitle", "GlobalSpecialOfferTitle"],
+        "action": "DoNothing",
+        "timeout": 4000,
+        "next": ["GlobalOneYuanOfferClose", "GlobalSpecialOfferClose"],
+        "on_error": ["GlobalSpecialOfferFailed"]
+    },
+    "GlobalSpecialOfferTitle": {
         "recognition": "TemplateMatch",
         "template": "特惠礼包_识别.png",
         "threshold": 0.8,
-        "action": "DoNothing",
-        "next": [
-            "GlobalSpecialOfferClose"
-        ]
+        "action": "DoNothing"
     },
     "GlobalSpecialOfferClose": {
-        "recognition": "TemplateMatch",
-        "template": "特惠礼包_关闭.png",
-        "threshold": 0.8,
+        "recognition": "And",
+        "all_of": [
+            "GlobalSpecialOfferTitle",
+            {"recognition": "TemplateMatch", "template": "特惠礼包_关闭.png", "threshold": 0.8}
+        ],
+        "box_index": 1,
         "action": "Click",
         "post_delay": 500
+    },
+    "GlobalOneYuanOfferTitle": {
+        "recognition": "OCR",
+        "expected": "^([1１]\\s*)?元超值[礼禮]$",
+        "roi": [400, 16, 465, 120],
+        "action": "DoNothing"
+    },
+    "GlobalOneYuanOfferCloseButton": {
+        "recognition": "TemplateMatch",
+        "template": "特惠礼包_关闭.png",
+        "roi": [930, 80, 94, 90],
+        "threshold": 0.8,
+        "action": "DoNothing"
+    },
+    "GlobalOneYuanOfferClose": {
+        "recognition": "And",
+        "all_of": ["GlobalOneYuanOfferTitle", "GlobalOneYuanOfferCloseButton"],
+        "box_index": 1,
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
+        "post_delay": 500,
+        "timeout": 4000,
+        "next": ["GlobalOneYuanOfferDismissed"],
+        "on_error": ["GlobalSpecialOfferFailed"]
+    },
+    "GlobalOneYuanOfferDismissed": {
+        "recognition": "Or",
+        "any_of": ["GlobalOneYuanOfferTitle", "GlobalOneYuanOfferCloseButton"],
+        "inverse": true,
+        "action": "DoNothing",
+        "timeout": 4000,
+        "next": ["ConfirmMainScreen"],
+        "on_error": ["GlobalSpecialOfferFailed"],
+        "focus": {"Node.Action.Succeeded": "[1 元超值礼] 标题和红叉已消失，正在复核鱼缸。"}
+    },
+    "GlobalSpecialOfferFailed": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "FailTaskAction",
+        "custom_action_param": {"message": "[特惠礼包] ERROR: 未能确认关闭入口或关窗结果，任务失败。"},
+        "focus": {"Node.Action.Failed": "[特惠礼包] 未能确认关闭入口或关窗结果，任务失败。"}
     },
     "GlobalNewsPopup": {
         "recognition": "OCR",

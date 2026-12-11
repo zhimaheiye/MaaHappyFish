@@ -1777,6 +1777,269 @@ def _click_succeeded(controller, x, y):
     return bool(getattr(waited, "succeeded", False))
 
 
+@AgentServer.custom_action("FriendHatchSweepAction")
+class FriendHatchSweepAction(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        controller = context.tasker.controller
+
+        def box(frame, node):
+            return _recognition_box(context, node, frame)
+
+        def text(frame, node):
+            result = context.run_recognition(node, frame)
+            return str(getattr(getattr(result, "best_result", None), "text", "")) if result and result.hit else ""
+
+        def number(value):
+            return re.sub(r"[^0-9]", "", value)
+
+        def wait_for(find, seconds=5):
+            deadline = time.monotonic() + seconds
+            while time.monotonic() < deadline and not _task_cancelled(context):
+                frame = _capture_720p(controller)
+                value = find(frame) if frame is not None else None
+                if value:
+                    return frame, value
+                time.sleep(0.15)
+            return None, None
+
+        def click_at(point):
+            if _task_cancelled(context) or not _click_succeeded(controller, *point):
+                raise RuntimeError("点击未提交或任务已停止")
+
+        def click_box(target):
+            if not target:
+                raise RuntimeError("当前页面没有确认目标按钮")
+            click_at(_box_center(target))
+
+        def identity(frame):
+            if not (box(frame, "FriendHatchNext") or box(frame, "SeaOtterGrayRightArrow")):
+                return None
+            # Isolate the white ID from the moving sprites behind it before reading the text.
+            id_region = frame[47:71, 395:568]
+            white_text = cv2.inRange(id_region, (224, 224, 224), (255, 255, 255))
+            high_contrast = cv2.cvtColor(white_text, cv2.COLOR_GRAY2BGR)
+            player_id = number(text(high_contrast, "FriendHatchFriendIdContrast"))
+            if not player_id:
+                player_id = number(text(frame, "FriendHatchFriendIdDigits") or text(frame, "FriendHatchFriendId"))
+            if player_id:
+                kind = "recommended" if box(frame, "FriendHatchRecommended") else "friend"
+                return kind, player_id
+            npc = text(frame, "FriendHatchNpc")
+            return ("npc", npc) if npc else None
+
+        def move(frame, current, node, check):
+            for _ in range(2):
+                button = box(frame, node)
+                if not button:
+                    frame, button = wait_for(
+                        lambda image: box(image, node) if identity(image) == current else None
+                    )
+                click_box(button)
+                candidate = None
+
+                def confirm_change(image):
+                    nonlocal candidate
+                    found = check(identity(image))
+                    previous = candidate
+                    candidate = found
+                    # A frame during the switch can misread one digit of the previous friend's ID.
+                    return found if found and found == previous else None
+
+                fresh, new = wait_for(confirm_change, seconds=4)
+                if new:
+                    return fresh, new
+                frame, same = wait_for(lambda image: identity(image) == current, seconds=2)
+                if not same:
+                    break
+            raise RuntimeError("好友切换后未确认不同身份")
+
+        def park_close(frame):
+            return box(frame, "FriendHatchParkClose") if box(frame, "FriendHatchPark") else None
+
+        def leave_park(close, expected):
+            for _ in range(2):
+                click_box(close)
+                frame, ready = wait_for(expected, seconds=3)
+                if ready:
+                    return frame, ready
+                _, close = wait_for(park_close, seconds=1)
+                if not close:
+                    break
+            return wait_for(expected, seconds=3)
+
+        def page(frame):
+            if park_close(frame):
+                return "park"
+            if box(frame, "FriendHatchList"):
+                return "list"
+            if box(frame, "FriendHatchOtherFriendTab"):
+                return "tab"
+            if (current := identity(frame)) is not None:
+                return current
+            if box(frame, "FishBabyMainTankSky") and box(frame, "FriendGemOpenFriendPage"):
+                return "home"
+            return None
+
+        def switch_sort(frame, menu, selected):
+            header = box(frame, "FriendHatchSortHeader")
+            if not header:
+                raise RuntimeError("好友排序栏未识别")
+            click_at((893, _box_center(header)[1]))
+            _, option = wait_for(lambda image: box(image, menu))
+            click_box(option)
+            frame, ready = wait_for(lambda image: box(image, "FriendHatchList") and box(image, selected))
+            if not ready:
+                raise RuntimeError("未确认好友排序切换")
+            return frame
+
+        visited = set()
+        official_friends = set()
+        opened = tried = skipped = 0
+        roster_count = None
+        try:
+            if controller is None:
+                raise RuntimeError("找不到设备控制器")
+            frame, start = wait_for(page)
+            if start == "park":
+                frame, start = leave_park(park_close(frame), lambda image: None if park_close(image) else page(image))
+            if start == "home" or (isinstance(start, tuple) and start[0] == "recommended"):
+                target = "FriendGemOpenFriendPage" if start == "home" else "FriendHatchBack"
+                click_box(box(frame, target))
+                frame, start = wait_for(lambda image: ("list" if box(image, "FriendHatchList") else "tab" if box(image, "FriendHatchOtherFriendTab") else None))
+            if start == "tab":
+                click_at((490, 50))
+                frame, ready = wait_for(lambda image: box(image, "FriendHatchList"))
+                start = "list" if ready else None
+            if start == "list":
+                if box(frame, "FriendHatchSortActive") and not box(frame, "FriendHatchFirstCard"):
+                    frame = switch_sort(frame, "FriendHatchSortMenuDefault", "FriendHatchSortDefault")
+                if not box(frame, "FriendHatchSortActive"):
+                    frame = switch_sort(frame, "FriendHatchSortMenuActive", "FriendHatchSortActive")
+                frame, first = wait_for(lambda image: box(image, "FriendHatchFirstCard"))
+                if not first:
+                    raise RuntimeError("未确认完整好友列表的首张卡片")
+                roster_count = int(number(text(frame, "FriendHatchRosterCount")) or 0)
+                if not roster_count:
+                    raise RuntimeError("未读到好友列表人数")
+                print(f"[好友孵化] 列表显示 {roster_count}，活跃度从高到低。", flush=True)
+                click_box(first)
+                frame, start = wait_for(identity)
+                if start is None:
+                    frame = _capture_720p(controller)
+                    if frame is not None and box(frame, "FriendHatchList") and box(frame, "FriendHatchSortActive"):
+                        if first := box(frame, "FriendHatchFirstCard"):
+                            print("[好友孵化] 仍在已确认的排序列表，重新点击首张好友卡一次。", flush=True)
+                            click_box(first)
+                            frame, start = wait_for(identity)
+                if start is None:
+                    raise RuntimeError("点击首张好友卡后未确认好友鱼缸")
+            if not isinstance(start, tuple):
+                raise RuntimeError("当前不是已确认的主缸、好友列表或好友鱼缸")
+
+            current = start
+            while not _task_cancelled(context):
+                kind, key = current
+                if kind == "recommended":
+                    raise RuntimeError("没有当前真实好友可巡访")
+                if kind == "npc":
+                    official_friends.add(key)
+                if kind == "friend":
+                    if key in visited:
+                        raise RuntimeError("遇到重复好友，列表顺序可能发生变化")
+                    portrait = frame[22:66, 276:352].copy()
+
+                    def still_in_tank(image):
+                        if identity(image) == current:
+                            return True
+                        # Park interactions cannot switch friends. The opaque portrait
+                        # remains fixed even if a fish covers the ID during the return.
+                        return (
+                            bool(box(image, "FriendHatchNext") or box(image, "SeaOtterGrayRightArrow"))
+                            and np.mean(cv2.absdiff(portrait, image[22:66, 276:352])) < 2.0
+                        )
+
+                    gift = box(frame, "FriendHatchGiftConfirm")
+                    if gift and box(frame, "FriendHatchGiftText"):
+                        click_box(gift)
+                        frame, ready = wait_for(lambda image: not box(image, "FriendHatchGiftConfirm") and still_in_tank(image))
+                        if not ready:
+                            raise RuntimeError("好友拜访礼物关闭后未回到当前鱼缸")
+                    close = None
+                    for _ in range(2):
+                        _, coral = wait_for(
+                            lambda image: box(image, "FriendHatchCoral") if still_in_tank(image) else None,
+                            seconds=1.5,
+                        )
+                        if not coral:
+                            break
+                        click_box(coral)
+                        park, close = wait_for(park_close, seconds=4)
+                        if close:
+                            break
+                        frame, ready = wait_for(
+                            lambda image: park_close(image) or still_in_tank(image), seconds=4
+                        )
+                        if not ready:
+                            raise RuntimeError("珊瑚点击后未确认好友缸或鱼宝乐园")
+                        if close := park_close(frame):
+                            park = frame
+                            break
+                    if close:
+                        opened += 1
+                        if info := box(park, "FriendHatchBabyInfo"):
+                            x, y = _box_center(info)
+                            click_at((x + 72, y + 58))
+                            tried += 1
+                            _, close = wait_for(park_close)
+                            if not close:
+                                raise RuntimeError("点击鱼宝宝后未确认鱼宝乐园")
+                        frame, ready = leave_park(close, still_in_tank)
+                        if not ready:
+                            raise RuntimeError("关闭鱼宝乐园后未回到当前好友缸")
+                    else:
+                        skipped += 1
+                        frame, ready = wait_for(still_in_tank)
+                        if not ready:
+                            raise RuntimeError("未能确认仍在当前好友缸")
+                    visited.add(key)
+                    expected_count = roster_count - len(official_friends) if roster_count is not None else None
+                    if len(visited) in (1, expected_count) or len(visited) % 10 == 0:
+                        print(f"[好友孵化] 已巡访 {len(visited)}，打开乐园 {opened}，尝试帮孵 {tried}，入口未确认 {skipped}。", flush=True)
+                    if box(frame, "SeaOtterGrayRightArrow") and not box(frame, "FriendHatchNext"):
+                        frame, next_ready = wait_for(
+                            lambda image: box(image, "FriendHatchNext") if identity(image) == current else None
+                        )
+                        if not next_ready:
+                            _, end_ready = wait_for(
+                                lambda image: identity(image) == current
+                                and box(image, "SeaOtterGrayRightArrow")
+                                and not box(image, "FriendHatchNext"),
+                                seconds=2,
+                            )
+                            if not end_ready:
+                                raise RuntimeError("未能复核当前好友的末位箭头")
+                            break
+                previous = current
+                frame, current = move(frame, current, "FriendHatchNext", lambda other: other if other and other != previous else None)
+                if current[0] == "recommended":
+                    move(frame, current, "FriendHatchPrevious", lambda other: other if other == previous else None)
+                    if not visited:
+                        raise RuntimeError("推荐分界前未核实真实好友")
+                    if roster_count is not None:
+                        print(f"[好友孵化] 已确认推荐分界并返回前一位。列表显示 {roster_count}，官方好友 {len(official_friends)}，实际核对 {len(visited)} 位。", flush=True)
+                    break
+            else:
+                return False
+        except RuntimeError as error:
+            print(f"[好友孵化] ERROR: {error}，已巡访 {len(visited)}。", flush=True)
+            return False
+        if roster_count is not None and roster_count != len(visited) + len(official_friends):
+            print(f"[好友孵化] 列表人数读数 {roster_count} 与实访统计不符："
+                  f"真实好友 {len(visited)} 位，官方好友 {len(official_friends)} 位。", flush=True)
+        print(f"[好友孵化] 到达真实好友末位。巡访 {len(visited)}，打开乐园 {opened}，尝试帮孵 {tried}，入口未确认 {skipped}。", flush=True)
+        return True
+
+
 @AgentServer.custom_action("FriendGemSetMessagePolicyAction")
 class FriendGemSetMessagePolicyAction(CustomAction):
     """把界面选项写入本轮留言策略。无法识别的值按不处理。"""
@@ -1994,16 +2257,20 @@ class FeedManateeUntilExhaustedAction(CustomAction):
             return False
 
 
-def detect_bite_color_geo_strict(crop: np.ndarray, early: bool = False):
+def detect_bite_color_geo_strict(crop: np.ndarray, early: bool = False, *, special_early: bool = False):
     """
-    钓鱼感叹号几何特征检测器：默认识别完整形态；early=True 时兼容渐入早期的小尺寸形态。
+    默认识别完整感叹号。普通饵允许宽松的早期形态，美味饵要求竖条和圆点紧密对齐。
     """
     if crop is None or getattr(crop, "size", 0) == 0:
         return False, None
 
+    early = early or special_early
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    mask1 = cv2.inRange(hsv, np.array([0, 140, 140]), np.array([10, 255, 255]))
-    mask2 = cv2.inRange(hsv, np.array([170, 140, 140]), np.array([180, 255, 255]))
+    # 粉色星光叠在小感叹号上会降低红色饱和度，仅在美味饵专用几何门禁下兼容。
+    min_sat = 110 if special_early else 140
+    red_hue = 168 if special_early else 170
+    mask1 = cv2.inRange(hsv, np.array([0, min_sat, 140]), np.array([10, 255, 255]))
+    mask2 = cv2.inRange(hsv, np.array([red_hue, min_sat, 140]), np.array([180, 255, 255]))
     mask = mask1 | mask2
 
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -2030,6 +2297,13 @@ def detect_bite_color_geo_strict(crop: np.ndarray, early: bool = False):
             b_cx = bx + bw / 2.0
             d_cx = dx + dw / 2.0
             gap = dy - (by + bh)
+            if special_early and not (
+                abs(b_cx - d_cx) <= max(2, bw * 0.25)
+                and 0.6 * bw <= dw <= 1.35 * bw
+                and 0.65 * dw <= dh <= 1.35 * dw
+                and 1 <= gap <= bw
+            ):
+                continue
             if abs(b_cx - d_cx) <= 18 and 1 <= gap <= 35:
                 return True, {"bar": (bx, by, bw, bh), "dot": (dx, dy, dw, dh)}
 
@@ -2095,13 +2369,13 @@ def _watch_bite_and_reel(ctrl, roi, btn_x, btn_y, timeout_sec, t_start, early_af
             detection_start = time.perf_counter()
             hit, _ = detect_bite_color_geo_strict(crop)
             detection_stage = "完整形态"
-            if (
-                not hit
-                and fishing_state.get("bite_mode", "ordinary") == "ordinary"
-                and time.perf_counter() - t_start >= early_after_sec
-            ):
-                hit, _ = detect_bite_color_geo_strict(crop, early=True)
-                detection_stage = "渐入早期形态"
+            if not hit and time.perf_counter() - t_start >= early_after_sec:
+                if fishing_state.get("bite_mode", "ordinary") == "ordinary":
+                    hit, _ = detect_bite_color_geo_strict(crop, early=True)
+                    detection_stage = "渐入早期形态"
+                elif fishing_state["bite_mode"] == "special":
+                    hit, _ = detect_bite_color_geo_strict(crop, special_early=True)
+                    detection_stage = "美味饵食小感叹号"
             detection_seconds += time.perf_counter() - detection_start
         except Exception as e:
             print(f"[钓鱼达人QTE] 检测异常: {e}", flush=True)
@@ -2406,6 +2680,81 @@ def _sea_otter_refresh_last_friend(context, ctrl, *, return_to_last=True):
     return True
 
 
+def _sea_otter_wait_for_missing_gem(context, ctrl, seconds):
+    # Check during the existing wait so the banner can be seen before it fades.
+    deadline = time.monotonic() + seconds
+    if hasattr(context, "run_recognition"):
+        while time.monotonic() < deadline and not _task_cancelled(context):
+            time.sleep(min(0.3, max(0, deadline - time.monotonic())))
+            frame = _capture_720p(ctrl)
+            if frame is None:
+                break
+            if _recognition_box(context, "SeaOtterNoTargetGemBanner", frame):
+                return True
+    if not _task_cancelled(context):
+        time.sleep(max(0, deadline - time.monotonic()))
+    return False
+
+
+def _sea_otter_recovery_frame(context, ctrl, previous=None):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not _task_cancelled(context):
+        frame = _capture_720p(ctrl)
+        if _recognition_box(context, "SeaOtterRecoveryBlockedPopup", frame):
+            break
+        if any(_recognition_box(context, node, frame) for node in (
+            "SeaOtterFriendLiked", "SeaOtterFriendUnliked"
+        )):
+            if _recognition_box(context, "SeaOtterExhausted", frame):
+                return frame, 0
+            result = context.run_recognition("SeaOtterRecoveryStamina", frame)
+            for text in _ocr_texts(result):
+                match = re.fullmatch(r"(\d+)\s*剩[余餘]", text.replace(" ", ""))
+                if match and int(match[1]) > 0:
+                    amount = int(match[1])
+                    if previous is None or amount < previous:
+                        return frame, amount
+        time.sleep(0.25)
+    return None, None
+
+
+def _recover_sea_otter_missing_gem(context, ctrl):
+    """Use ordinary friend collection only after the no-target banner was seen."""
+    frame, remaining = _sea_otter_recovery_frame(context, ctrl)
+    if remaining is None:
+        print("[海獭摸宝] 无目标宝石，无法确认当前好友体力，保留原局。", flush=True)
+        return False
+
+    quick_nodes = ("FriendGemQuickCollectAvailable", "FriendGemQuickCollectAvailableAlt")
+    while remaining:
+        box = next(
+            (box for node in (*quick_nodes, "FriendGemCollectBubble")
+             if (box := _recognition_box(context, node, frame))),
+            None,
+        )
+        if not box or _task_cancelled(context):
+            print(f"[海獭摸宝] 无可确认的免费收宝入口，保留原局；当前好友体力 {remaining}。", flush=True)
+            return False
+        quick_nodes = ()
+        ctrl.post_click(*_box_center(box)).wait()
+        frame, after = _sea_otter_recovery_frame(context, ctrl, previous=remaining)
+        if after is None:
+            print(f"[海獭摸宝] 收宝后未确认体力下降，保留原局；上次体力 {remaining}。", flush=True)
+            return False
+        print(f"[海獭摸宝] 无目标宝石补救：当前好友体力 {remaining} → {after}。", flush=True)
+        remaining = after
+
+    print("[海獭摸宝] 当前好友体力已耗尽，从同一轮继续。", flush=True)
+    return True
+
+
+@AgentServer.custom_action("SeaOtterRecoverMissingGemAction")
+class SeaOtterRecoverMissingGemAction(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        ctrl = context.tasker.controller
+        return bool(ctrl) and _recover_sea_otter_missing_gem(context, ctrl)
+
+
 @AgentServer.custom_action("SeaOtterHarvestAction")
 class SeaOtterHarvestAction(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
@@ -2451,7 +2800,10 @@ class SeaOtterHarvestAction(CustomAction):
             cur = sea_otter_gem_state["total_harvests"] + 1
             limit = sea_otter_gem_state["max_harvests"]
 
-            time.sleep(0.8)
+            if _sea_otter_wait_for_missing_gem(context, ctrl, 0.8):
+                return _recover_sea_otter_missing_gem(context, ctrl)
+            if _task_cancelled(context):
+                return False
 
             # 2. 依据当前 side 决定下一步导航
             if refresh_last_friend:
@@ -2478,8 +2830,11 @@ class SeaOtterHarvestAction(CustomAction):
             sea_otter_gem_state["total_harvests"] = cur
             sea_otter_gem_state["consecutive_exhausted"] = 0
             sea_otter_gem_state["unknown_screen_waits"] = 0
-            time.sleep(2.0)
-            return True
+            if refresh_last_friend:
+                time.sleep(2.0)
+            elif _sea_otter_wait_for_missing_gem(context, ctrl, 2.0):
+                return _recover_sea_otter_missing_gem(context, ctrl)
+            return not _task_cancelled(context)
         except Exception as e:
             traceback.print_exc()
             print(f"[海獭摸宝] 摸宝动作异常: {e}", flush=True)
@@ -2511,8 +2866,9 @@ class SeaOtterAdvancePairAction(CustomAction):
                 sea_otter_gem_state["current_side"] = "left"
 
             sea_otter_gem_state["unknown_screen_waits"] = 0
-            time.sleep(2.0)
-            return True
+            if _sea_otter_wait_for_missing_gem(context, ctrl, 2.0):
+                return _recover_sea_otter_missing_gem(context, ctrl)
+            return not _task_cancelled(context)
         except Exception as e:
             traceback.print_exc()
             print(f"[海獭摸宝] 耗尽处理异常: {e}", flush=True)

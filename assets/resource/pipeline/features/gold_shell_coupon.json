@@ -15,7 +15,7 @@
         "recognition": "DirectHit",
         "action": "DoNothing",
         "focus": {
-            "Node.Action.Succeeded": "[兑换金贝壳券] 启动步骤恢复路由（金贝壳主页、分类页、鱼缸 1 或 2 的贝壳入口，以及鱼缸 3 切回鱼缸 1）。"
+            "Node.Action.Succeeded": "[兑换金贝壳券] 按当前画面识别兑换确认弹窗、金贝壳主页、分类页或鱼缸入口。"
         },
         "next": [
             "[JumpBack]GlobalActivityPagePopup",
@@ -23,6 +23,8 @@
             "[JumpBack]GlobalSpecialOfferPopup",
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
+            "GoldShellCouponConfirmPopup",
+            "GoldShellCouponConfirmText",
             "GoldShellCouponVerifyGoldPage",
             "GoldShellCouponVerifyCategoryPage",
             "GoldShellCouponEntry",
@@ -308,6 +310,7 @@
     "GoldShellCouponPostExchangeRouter": {
         "recognition": "DirectHit",
         "action": "DoNothing",
+        "timeout": 5000,
         "focus": {
             "Node.Action.Succeeded": "[兑换金贝壳券] 兑换点击完毕，优先识别消耗确认对号；确认弹窗期间兑换按钮仍在是正常的。"
         },
@@ -321,7 +324,9 @@
             "GoldShellCouponConfirmPopup",
             "GoldShellCouponGreatButton",
             "GoldShellCouponRewardPopup",
-            "GoldShellCouponExchangeDisappeared",
+            "GoldShellCouponExchangeDisappeared"
+        ],
+        "on_error": [
             "GoldShellCouponExchangeVerifyFailed"
         ]
     },
@@ -347,17 +352,33 @@
             "GoldShellCouponReturnCategory"
         ]
     },
+    "GoldShellCouponConfirmText": {
+        "recognition": "OCR",
+        "expected": "[兑兌][换換]金[贝貝][壳殼]券需要消耗",
+        "roi": [505, 292, 426, 78],
+        "action": "Custom",
+        "custom_action": "FailTaskAction",
+        "custom_action_param": {
+            "message": "[兑换金贝壳券] ERROR: 启动时已见兑换确认弹窗，但未识别到绿勾，安全停止。"
+        },
+        "focus": {
+            "Node.Action.Failed": "[兑换金贝壳券] 已见兑换确认弹窗，但未识别到绿勾，安全停止。"
+        }
+    },
     "GoldShellCouponConfirmPopup": {
-        "recognition": "TemplateMatch",
-        "template": "绿色勾选按钮.png",
-        "threshold": 0.8,
-        "roi": [
-            751,
-            404,
-            153,
-            150
+        "recognition": "And",
+        "all_of": [
+            "GoldShellCouponConfirmText",
+            {
+                "recognition": "TemplateMatch",
+                "template": "绿色勾选按钮.png",
+                "threshold": 0.8,
+                "roi": [751, 404, 153, 150]
+            }
         ],
-        "action": "Click",
+        "box_index": 1,
+        "action": "Custom",
+        "custom_action": "ClickRecognizedCenterAction",
         "post_delay": 1200,
         "timeout": 3000,
         "focus": {
@@ -370,13 +391,17 @@
             "[JumpBack]GlobalNewsPopup",
             "[JumpBack]GlobalLevelUpPopup",
             "GoldShellCouponPostConfirmRouter"
+        ],
+        "on_error": [
+            "GoldShellCouponExchangeVerifyFailed"
         ]
     },
     "GoldShellCouponPostConfirmRouter": {
         "recognition": "DirectHit",
         "action": "DoNothing",
+        "timeout": 5000,
         "focus": {
-            "Node.Action.Succeeded": "[兑换金贝壳券] 已确认消耗，正在点击太好了关闭结算弹窗。"
+            "Node.Action.Succeeded": "[兑换金贝壳券] 已发送确认点击，等待兑换结果。"
         },
         "next": [
             "[JumpBack]GlobalActivityPagePopup",
@@ -386,7 +411,9 @@
             "[JumpBack]GlobalLevelUpPopup",
             "GoldShellCouponGreatButton",
             "GoldShellCouponRewardPopup",
-            "GoldShellCouponExchangeDisappeared",
+            "GoldShellCouponExchangeDisappeared"
+        ],
+        "on_error": [
             "GoldShellCouponExchangeVerifyFailed"
         ]
     },
@@ -450,9 +477,13 @@
     },
     "GoldShellCouponExchangeVerifyFailed": {
         "recognition": "DirectHit",
-        "action": "StopTask",
+        "action": "Custom",
+        "custom_action": "FailTaskAction",
+        "custom_action_param": {
+            "message": "[兑换金贝壳券] ERROR: 未能确认兑换进展或结果，任务失败。"
+        },
         "focus": {
-            "Node.Action.Succeeded": "[兑换金贝壳券] 兑换未生效：未出现确认对号或结算弹窗，且兑换按钮仍在，终止任务防止假完成。"
+            "Node.Action.Failed": "[兑换金贝壳券] 未能确认兑换进展或结果，任务失败。"
         }
     },
     "GoldShellCouponReturnCategory": {

@@ -4,8 +4,8 @@
 开心水族箱挂机小助手（MaaHappyFish）是一个基于 MaaFramework 和 Python Agent 的自动化黑盒测试工具，专为 MuMu 模拟器环境设计，提供收鱼、定时喂海星、挂机巡检等自动化辅助功能，并附带 MFAAvalonia 桌面 UI。
 
 ## 开发环境启动命令
-- **设备要求**: MuMu 模拟器 v5+ (adb connect 127.0.0.1:16416)
-- **运行客户端**: 运行 `client_avalonia/` 下的 MFAAvalonia 客户端程序。
+- **设备要求**: MuMu 模拟器 v5+，按当前实例核对 ADB 地址。本项目开发机的 1 号实例使用 `127.0.0.1:16416`。
+- **运行客户端**: 开发机使用 `tools/start-dev-client.cmd` 启动 `client_avalonia/` 下的 MFAAvalonia。台式机日常运行与数据用途见 [项目现状](PROJECT_STATUS.md)。
 - **独立计算器**: `python tools/fish_food_calculator.py`
 - **每日魔幻拼图离线求解器**: `python tools/daily_magic_puzzle.py`
 
@@ -56,7 +56,7 @@
 | 打包发布新版本、推送 Tag、发布 CI 门禁核验与版本号升级 | `docs/release-workflow.md`（唯一权威文档；调度技能：`.agents/skills/maa-release-workflow/SKILL.md`）。从 2026-10-06 起只构建并发布 Windows x86_64 与 Windows aarch64；macOS、Linux、Android 暂停，确有对应用户时再按该文档加回 |
 | 当且仅当项目版本号达到 1.0.0 正式完结发版时触发小红书抽奖活动 | `docs/v1.0-rednote-lottery.md`（维护者本机私有/本地里程碑文档；仅在版本号达到 1.0.0 且文件存在时触发，文件不存在时不得猜测，其余所有版本绝对不触发） |
 | 查询游戏通用 UI 识别约定 | `docs/ui-conventions.md` |
-| 维护客户端项目图标 | `docs/features/client-appearance.md` |
+| 维护客户端项目图标与任务面板 | `docs/features/client-appearance.md` |
 | 排查客户端更新下载、TLS、半包与安装状态 | `docs/features/client-update.md` |
 | 排查客户端闪退、Windows 崩溃转储、提交内存耗尽与开发依赖串用 | `docs/features/client-stability.md` |
 | 拉取双仓库并分析、修复、清理自动化运行错误日志 | `.agents/skills/maa-log-repair-workflow/SKILL.md`（执行入口；证据结论仍回写对应功能文档与交接文档） |
@@ -124,6 +124,8 @@
 
 ### Bug 修改流程规则 (Direct Bug Fix Workflow)
 
+- 排查点击后没有到达预期页面，先对齐同一次操作的前置画面、实际落点和后续画面时间。控件尚未就绪时，等它可操作再点；已点击但转场较慢时，按实测时序给后继页面合理的等待时间；落点在边缘或点偏时，修正首次点击的有效位置。后续画面迟到时只需继续观察。
+- 第二次成功只能证明那一次成功。新增补点需要证据说明首次动作确实未生效，并确认当前控件仍可操作、重复输入不会产生额外消耗或重复提交。确需重试时限定次数并验证结果。首次结果不明时保留现场，等下一份运行数据补足原因。
 - 新增或修复终端失败分支时，若应向调用方报告失败，使用无 `next` / `on_error` 的 `FailTaskAction` 显式返回 False；MaaFramework 的 `StopTask` 可能返回 SUCCEEDED，不能把它作为业务完成证据。不得机械替换业务正常退出用的 StopTask。
 - 每日到点调度的去重日期由真正激活的 Action 在启动前持久化；Recognition 只读取。日期标记“已尝试”而非“已完成”。Agent 重启不得恢复旧页面或返回栈；按本次业务限制的重试计数须在入口重置，避免跨日累计。现有三档自然日窗口与验证见 `docs/features/daily-routine.md`。
 - 定时复用独立任务必须使用明确来源的完整配置，不得替用户硬编码“全选”或忽略子参数。当前日常引用通过 `MFA_INSTANCE_ID` 读取本实例保存的任务，空名称只允许唯一候选；重名、缺失或不支持的参数安全失败。以 `Context.clone()` 隔离参数，真实完成与主鱼缸门禁均通过后才返回调用者。顶层 Tasker 生命周期清理日常 active、未完成队列及返回栈；子调用不得被当作新队列任务清理。新增可引用配置组须补 `dev/test_daily_plan.py`，详见日常功能文档。
@@ -163,7 +165,7 @@
 **任何自动化点击前，必须显式验证“当前页面所处真实状态”，严禁臆测或直接穿透点击：**
 - **严禁跨层盲点**：绝对禁止在上一阶段（如主鱼缸）未确认转换成功时，直接向下一阶段（如游乐园面板）的固定坐标盲目下发点击；
 - **禁止失败跌入固定坐标**：当视觉模板或 OCR 未识别到目标时，坚决杜绝“盲点固定坐标保底”（如金海豚盲点 `(674, 468)` 导致点中鱼缸鱼，或乐队鱼未确认选中好友就盲点邀请按钮）；
-- **门禁未达直接熔断**：前置状态未达成或关键模板缺失时，必须记录显式 `ERROR` 日志并安全终止/返回重试，宁可安全停机，绝不引发未预期的破坏性误触。
+- **前置状态决定是否输入**：已知转场可以有界等待并重新识别。在允许的等待时间内仍无法确认前置页面或点击目标时，记录显式 `ERROR` 并安全停止。
 
 ### 模板资产复核规则 (Template Asset Review Rule)
 

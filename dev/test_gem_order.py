@@ -21,6 +21,7 @@ def run_tests():
     pipeline = json.loads(PIPELINE_PATH.read_text(encoding="utf-8"))
 
     assert business_next(pipeline["GemOrderTask"]) == [
+        "GemOrderCloseMissingGemPopup",
         "GemOrderOnPage",
         "GemOrderOpenEntry",
         "GemOrderAbort",
@@ -47,6 +48,7 @@ def run_tests():
 
     router = business_next(pipeline["GemOrderRouter"])
     assert router == [
+        "GemOrderCloseMissingGemPopup",
         "GemOrderAllIssued",
         "GemOrderSpecialCompletable",
         "GemOrderNormalCompletable",
@@ -66,7 +68,23 @@ def run_tests():
     assert complete["roi"] == [944, 625, 65, 33]
     assert complete["action"] == "Click"
     assert "target" not in complete
-    assert business_next(complete) == ["GemOrderOnPage"]
+    assert business_next(complete) == ["GemOrderCloseMissingGemPopup", "GemOrderOnPage"]
+
+    close_popup = pipeline["GemOrderCloseMissingGemPopup"]
+    assert close_popup["all_of"] == [
+        "GemOrderOnPage", "GemOrderMissingGemText", "GemOrderMissingGemCloseButton"
+    ]
+    assert close_popup["box_index"] == 2
+    assert close_popup["custom_action"] == "ClickRecognizedCenterAction"
+    assert business_next(close_popup) == ["GemOrderMissingGemPopupGone"]
+    popup_gone = pipeline["GemOrderMissingGemPopupGone"]
+    assert popup_gone["recognition"] == "Or" and popup_gone["inverse"]
+    assert popup_gone["any_of"] == ["GemOrderMissingGemText", "GemOrderMissingGemCloseButton"]
+    assert business_next(popup_gone) == ["GemOrderResumeDiscard"]
+    assert popup_gone["on_error"] == ["GemOrderAbort"]
+    resume_discard = pipeline["GemOrderResumeDiscard"]
+    assert resume_discard["all_of"] == ["GemOrderOnPage"]
+    assert business_next(resume_discard) == ["GemOrderAllIssued", "GemOrderDiscard"]
 
     discard = pipeline["GemOrderDiscard"]
     assert discard["recognition"] == "OCR"
@@ -106,7 +124,7 @@ def run_tests():
         "DailyRoutineReturnIfActive",
         "DailyRoutineStandaloneDone",
     ]
-    assert pipeline["GemOrderAbort"]["action"] == "StopTask"
+    assert pipeline["GemOrderAbort"]["custom_action"] == "FailTaskAction"
 
     interface_paths = [
         ROOT / "assets/interface.json",

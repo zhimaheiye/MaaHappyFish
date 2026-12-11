@@ -1,0 +1,100 @@
+diff --git a/MFAAvalonia/Views/Pages/TaskQueueView.axaml b/MFAAvalonia/Views/Pages/TaskQueueView.axaml
+index dc62261..b2bd52e 100644
+--- a/MFAAvalonia/Views/Pages/TaskQueueView.axaml
++++ b/MFAAvalonia/Views/Pages/TaskQueueView.axaml
+@@ -27,6 +27,7 @@
+              xmlns:avalonia1="clr-namespace:FluentIcons.Avalonia.Fluent;assembly=FluentIcons.Avalonia.Fluent"
+              xmlns:other="clr-namespace:MFAAvalonia.ViewModels.Other"
+              xmlns:dashboard="clr-namespace:MFAAvalonia.Views.UserControls.Dashboard"
++             xmlns:startSettings="clr-namespace:MFAAvalonia.ViewModels.UsersControls.Settings"
+              xmlns:extensions="clr-namespace:MFAAvalonia.Extensions">
+     <Design.DataContext>
+         <pages:TaskQueueViewModel />
+@@ -1001,7 +1002,7 @@
+
+         <dashboard:DashboardCardGrid Grid.Row="1" Margin="-5 -2 -5 -5"
+                                      x:Name="TaskQueueDashboardGrid"
+-                                     GridId="TaskQueueView"
++                                     GridId="HappyFishTaskQueueView"
+                                      Columns="12"
+                                      Rows="8"
+                                      CellSpacing="10">
+@@ -1059,14 +1060,35 @@
+                 </ScrollViewer>
+             </dashboard:DashboardCard>
+
++            <dashboard:DashboardCard CardId="task_start_end" Title="开心水族箱自动化任务"
++                                     GridRow="0" GridColumn="0" GridRowSpan="2" GridColumnSpan="4"
++                                     ExpandedRowSpan="2" ExpandedColumnSpan="4">
++                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
++                    <Grid x:Name="StartEndOptions" DataContext="{x:Null}" x:DataType="startSettings:StartSettingsUserControlModel"
++                          Margin="4" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*"
++                          RowSpacing="6" ColumnSpacing="10" VerticalAlignment="Center"
++                          IsEnabled="{Binding Idle, Source={x:Static helper:Instances.RootViewModel}}">
++                        <TextBlock Text="启动时" VerticalAlignment="Center" />
++                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="启动时"
++                                  ex:ComboBoxExtensions.DisableNavigationOnLostFocus="True"
++                                  ItemsSource="{Binding BeforeTaskList}" DisplayMemberBinding="{Binding Name}"
++                                  SelectedValueBinding="{Binding ResourceKey}" SelectedValue="{Binding BeforeTask, Mode=TwoWay}" />
++                        <TextBlock Grid.Row="1" Text="结束后" VerticalAlignment="Center" />
++                        <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="结束后"
++                                  ex:ComboBoxExtensions.DisableNavigationOnLostFocus="True"
++                                  ItemsSource="{Binding AfterTaskList}" DisplayMemberBinding="{Binding Name}"
++                                  SelectedValueBinding="{Binding ResourceKey}" SelectedValue="{Binding AfterTask, Mode=TwoWay}" />
++                    </Grid>
++                </ScrollViewer>
++            </dashboard:DashboardCard>
+             <dashboard:DashboardCard x:Name="TaskListCard"
+                                      CardId="task_list"
+                                      GridColumn="0"
+-                                     GridRow="0"
++                                     GridRow="2"
+                                      GridColumnSpan="4"
+-                                     GridRowSpan="8"
++                                     GridRowSpan="6"
+                                      ExpandedColumnSpan="4"
+-                                     ExpandedRowSpan="8">
++                                     ExpandedRowSpan="6">
+                 <dashboard:DashboardCard.TitleContent>
+                     <TextBlock FontSize="11"
+                                FontWeight="Bold"
+diff --git a/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs b/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs
+index feddd01..cdd6ddd 100644
+--- a/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs
++++ b/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs
+@@ -2847,6 +2847,7 @@ public partial class TaskQueueView : UserControl
+
+     private void OnLoaded(object? sender, RoutedEventArgs e)
+     {
++        StartEndOptions.DataContext = Instances.StartSettingsUserControlModel;
+         TopToolbar.SizeChanged += OnTopToolbarSizeChanged;
+         Dispatcher.UIThread.Post(() => UpdateTopToolbarLayout(true), DispatcherPriority.Render);
+         Dispatcher.UIThread.Post(ClearUnsupportedSelection, DispatcherPriority.Background);
+diff --git a/MFAAvalonia/Views/UserControls/Dashboard/DashboardCardGrid.cs b/MFAAvalonia/Views/UserControls/Dashboard/DashboardCardGrid.cs
+index db945bc..d7c361f 100644
+--- a/MFAAvalonia/Views/UserControls/Dashboard/DashboardCardGrid.cs
++++ b/MFAAvalonia/Views/UserControls/Dashboard/DashboardCardGrid.cs
+@@ -1162,6 +1162,7 @@ public sealed class DashboardCardGrid : Panel
+
+     private bool TryGetResourceLayoutPath(out string layoutPath, bool forWrite)
+     {
++        const string layoutFileName = "mfa_layout_start_end.json";
+         layoutPath = string.Empty;
+
+         var resourceRoot = MaaProcessor.Resource;
+@@ -1173,13 +1174,13 @@ public sealed class DashboardCardGrid : Panel
+                 Directory.CreateDirectory(resourceRoot);
+             }
+
+-            layoutPath = Path.Combine(resourceRoot, "mfa_layout.json");
++            layoutPath = Path.Combine(resourceRoot, layoutFileName);
+             return true;
+         }
+
+         if (Directory.Exists(resourceRoot))
+         {
+             var candidate = Directory
+-                .EnumerateFiles(resourceRoot, "mfa_layout.json", SearchOption.AllDirectories)
++                .EnumerateFiles(resourceRoot, layoutFileName, SearchOption.AllDirectories)
+                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                 .FirstOrDefault();
