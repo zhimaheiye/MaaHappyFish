@@ -1,5 +1,7 @@
 # 当前交接档案 (CURRENT.md)
 
+**2026-12-11 v0.8.2 已正式发布。** Windows x86_64 与 aarch64 两包均已上传。下文自 v0.8.1 以来的本地修复已随发布提交 `3c09a03` 上线，手机广告另一个工作副本的改动仍待发布。本次核验覆盖发行包及更新契约，台式机自然运行的验收进度见各功能文档。[版本说明](../../RELEASE_NOTES.md#v082-更新内容) · [发布构建](https://github.com/zhimaheiye/MaaHappyFish/actions/runs/48746994719)
+
 **2026-12-11 多鱼缸巡检魔力召唤返回（本地修复）**。同轮先完整巡完三个缸，之后魔力召唤返回点击未生效，旧日志却写成已返回。现点返回识别框中心，新帧仍同时确认标题和返回按钮时补点一次，再由缸号确认回主缸。资源加载及 Agent 引用通过，补点待实机复核。见[多鱼缸巡检](../features/patrol.md)。
 
 **2026-12-09 多鱼缸巡检权限提示（本地修复）**。巡检识别并关闭接吻鱼定位提示及游戏位置与震动说明。两张现场原图和清洁主缸验证通过，整轮实机仍看同轮业务终点。见[多鱼缸巡检](../features/patrol.md)。
@@ -181,8 +183,8 @@
 
 | 项目 | 信息 |
 | :--- | :--- |
-| **Current version** | `0.8.1` |
-| **Latest release** | [`v0.8.1`](https://github.com/zhimaheiye/MaaHappyFish/releases/tag/v0.8.1) |
+| **Current version** | `0.8.2` |
+| **Latest release** | [`v0.8.2`](https://github.com/zhimaheiye/MaaHappyFish/releases/tag/v0.8.2) |
 | **CI hard gate** | `verify (win, x86_64)` PASS（GitHub Windows Runner embedded Python 冒烟 + 更新契约门禁） |
 | **Release health** | 🟢 **Healthy** — 启用 GitHub 程序内原生整包自动更新（发版流程标准详见 [release-workflow.md](../release-workflow.md)） |
 
